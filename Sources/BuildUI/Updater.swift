@@ -1,7 +1,8 @@
 /// Describes how a screen's state changes when an action happens.
 ///
-/// This is the "logic" half of a screen. It has no UI, no async work (yet), and no
-/// stored state of its own: it receives the current state and an action, and updates the state.
+/// This is the "logic" half of a screen. It has no UI and no stored state of its own: it receives
+/// the current state and an action, updates the state, and returns any async work to do as a
+/// `Command` (or `.none`).
 ///
 /// ```swift
 /// struct Counter: Updater {
@@ -14,10 +15,14 @@
 ///         case decrementTapped
 ///     }
 ///
-///     func update(_ state: inout State, with action: Action) {
+///     func update(_ state: inout State, with action: Action) -> Command<Action> {
 ///         switch action {
-///         case .incrementTapped: state.count += 1
-///         case .decrementTapped: state.count -= 1
+///         case .incrementTapped:
+///             state.count += 1
+///             return .none
+///         case .decrementTapped:
+///             state.count -= 1
+///             return .none
 ///         }
 ///     }
 /// }
@@ -29,6 +34,6 @@ public protocol Updater {
     /// Everything that can happen on the screen, usually named after what the user did.
     associatedtype Action
 
-    /// The only place where `State` changes.
-    func update(_ state: inout State, with action: Action)
+    /// The only place where `State` changes. Returns the async work to run next, if any.
+    func update(_ state: inout State, with action: Action) -> Command<Action>
 }

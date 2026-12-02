@@ -7,10 +7,14 @@ struct Counter: Updater {
     struct State: Equatable { var count = 0 }
     enum Action { case incrementTapped, decrementTapped }
 
-    func update(_ state: inout State, with action: Action) {
+    func update(_ state: inout State, with action: Action) -> Command<Action> {
         switch action {
-        case .incrementTapped: state.count += 1
-        case .decrementTapped: state.count -= 1
+        case .incrementTapped:
+            state.count += 1
+            return .none
+        case .decrementTapped:
+            state.count -= 1
+            return .none
         }
     }
 }
@@ -26,4 +30,5 @@ struct CounterView: View {
 ```
 
 - **`Updater`**: a screen's `State`, its `Action`s, and `update(_:with:)`, the only place state changes.
-- **`ViewStateProvider`**: holds the state, runs the updater. Views read state and `trigger` actions.
+- **`Command`**: async work returned by `update(_:with:)`. `.run { trigger in … }` does the work and triggers an action with the result.
+- **`ViewStateProvider`**: holds the state, runs the updater. Views read state and `trigger` actions; async code uses `triggerAndWait`.
