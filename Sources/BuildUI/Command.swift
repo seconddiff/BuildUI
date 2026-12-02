@@ -32,11 +32,25 @@
 ///
 /// Commands are also cancelled when the screen closes (its provider is freed). Mark work that must
 /// finish anyway, such as saving or uploading, with `keepsRunningAfterClose()`.
-public struct Command<Action> {
+///
+/// ## Navigating
+///
+/// Ask to go somewhere else with `.navigate(to:)`. Whoever created the provider, usually a router,
+/// decides what that means:
+///
+/// ```swift
+/// case .saved(let quizID):
+///     return .navigate(to: .showResults(quizID: quizID))
+/// ```
+///
+/// A command is typed by its updater, `Command<Self>`, so it can carry both the updater's
+/// `Action`s and its `NavigationAction`s.
+public struct Command<U: Updater> {
     enum Work {
         case none
-        case run(@Sendable (Trigger<Action>) async -> Void)
+        case run(@Sendable (Trigger<U.Action>) async -> Void)
         case cancel(id: AnyHashable)
+        case navigate(U.NavigationAction)
     }
 
     let work: Work
@@ -50,13 +64,19 @@ public struct Command<Action> {
     }
 
     /// Runs `operation` in the background. Use the `trigger` it receives to send results back.
-    public static func run(_ operation: @escaping @Sendable (Trigger<Action>) async -> Void) -> Self {
+    public static func run(_ operation: @escaping @Sendable (Trigger<U.Action>) async -> Void) -> Self {
         Self(work: .run(operation))
     }
 
     /// Cancels every running command that was given `id`.
     public static func cancel(id: some Hashable) -> Self {
         Self(work: .cancel(id: AnyHashable(id)))
+    }
+
+    /// Asks to navigate. The provider passes `navigationAction` to its `onNavigation` handler
+    /// straight away; the updater never knows which screen comes next or how it is shown.
+    public static func navigate(to navigationAction: U.NavigationAction) -> Self {
+        Self(work: .navigate(navigationAction))
     }
 
     /// Gives this command an ID, so it can be cancelled with `.cancel(id:)`.

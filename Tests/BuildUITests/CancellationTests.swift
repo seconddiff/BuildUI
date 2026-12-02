@@ -14,7 +14,7 @@ struct Search: Updater {
 
     var cancelInFlight = true
 
-    func update(_ state: inout State, with action: Action) -> Command<Action> {
+    func update(_ state: inout State, with action: Action) -> Command<Self> {
         switch action {
         case .queryChanged(let query):
             return .run { trigger in
@@ -44,7 +44,7 @@ struct LongWork: Updater {
 
     let report: @Sendable (Bool) -> Void
 
-    func update(_ state: inout State, with action: Action) -> Command<Action> {
+    func update(_ state: inout State, with action: Action) -> Command<Self> {
         switch action {
         case .startTapped:
             return .run { trigger in
@@ -80,7 +80,7 @@ struct Saver: Updater {
 
     let report: @Sendable (Bool) -> Void
 
-    func update(_ state: inout State, with action: Action) -> Command<Action> {
+    func update(_ state: inout State, with action: Action) -> Command<Self> {
         switch action {
         case .saveTapped:
             return .run { trigger in

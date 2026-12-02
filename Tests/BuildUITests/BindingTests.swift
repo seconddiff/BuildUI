@@ -15,7 +15,7 @@ struct Profile: Updater {
         case errorDismissed
     }
 
-    func update(_ state: inout State, with action: Action) -> Command<Action> {
+    func update(_ state: inout State, with action: Action) -> Command<Self> {
         switch action {
         case .nameChanged(let name):
             // The updater can adjust what the user typed.

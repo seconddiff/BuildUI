@@ -14,6 +14,16 @@ import Observation
 ///
 /// CounterView(provider: ViewStateProvider(of: Counter()))
 /// ```
+///
+/// A screen that navigates gets a handler for its `NavigationAction`s, usually from a router:
+///
+/// ```swift
+/// QuizView(provider: ViewStateProvider(of: Quiz()) { navigationAction in
+///     switch navigationAction {
+///     case .showResults(let quizID): router.path.append(.results(quizID: quizID))
+///     }
+/// })
+/// ```
 @MainActor
 @Observable
 @dynamicMemberLookup
@@ -22,6 +32,9 @@ public final class ViewStateProvider<U: Updater> {
     public private(set) var state: U.State
 
     private let updater: U
+
+    /// Handles the updater's `.navigate(to:)` commands. Usually set by a router.
+    @ObservationIgnored private let onNavigation: ((U.NavigationAction) -> Void)?
 
     /// The commands that are running, by a number unique to each run.
     @ObservationIgnored private var runningCommands: [Int: RunningCommand] = [:]
@@ -40,9 +53,17 @@ public final class ViewStateProvider<U: Updater> {
     /// ```
     ///
     /// When `State` is `DefaultInitializable`, `initialState` can be left out.
-    public init(of updater: U, initialState: U.State) {
+    ///
+    /// - Parameter onNavigation: Called with every `NavigationAction` the updater asks for. Leave
+    ///   it out for screens that do not navigate, and in previews; navigation is then ignored.
+    public init(
+        of updater: U,
+        initialState: U.State,
+        onNavigation: ((U.NavigationAction) -> Void)? = nil
+    ) {
         self.updater = updater
         self.state = initialState
+        self.onNavigation = onNavigation
     }
 
     /// The screen has closed: stop its work, except commands marked `keepsRunningAfterClose()`.
@@ -97,6 +118,10 @@ public final class ViewStateProvider<U: Updater> {
             cancelCommands(withID: id)
             return nil
 
+        case .navigate(let navigationAction):
+            onNavigation?(navigationAction)
+            return nil
+
         case .run(let operation):
             if let id = command.id, command.cancelInFlight {
                 cancelCommands(withID: id)
@@ -136,9 +161,10 @@ extension ViewStateProvider where U.State: DefaultInitializable {
     /// ```swift
     /// ViewStateProvider(of: Counter())
     /// ViewStateProvider(of: NumberLoader(fetchNumber: api.fetchNumber))
+    /// ViewStateProvider(of: Quiz()) { navigationAction in … }
     /// ```
-    public convenience init(of updater: U) {
-        self.init(of: updater, initialState: U.State())
+    public convenience init(of updater: U, onNavigation: ((U.NavigationAction) -> Void)? = nil) {
+        self.init(of: updater, initialState: U.State(), onNavigation: onNavigation)
     }
 }
 

@@ -1,8 +1,8 @@
 /// Describes how a screen's state changes when an action happens.
 ///
 /// This is the "logic" half of a screen. It has no UI and no stored state of its own: it receives
-/// the current state and an action, updates the state, and returns any async work to do as a
-/// `Command` (or `.none`).
+/// the current state and an action, updates the state, and returns what to do next as a `Command`:
+/// async work, navigation, or `.none`.
 ///
 /// ```swift
 /// struct Counter: Updater {
@@ -15,7 +15,7 @@
 ///         case decrementTapped
 ///     }
 ///
-///     func update(_ state: inout State, with action: Action) -> Command<Action> {
+///     func update(_ state: inout State, with action: Action) -> Command<Self> {
 ///         switch action {
 ///         case .incrementTapped:
 ///             state.count += 1
@@ -34,6 +34,13 @@ public protocol Updater {
     /// Everything that can happen on the screen, usually named after what the user did.
     associatedtype Action
 
-    /// The only place where `State` changes. Returns the async work to run next, if any.
-    func update(_ state: inout State, with action: Action) -> Command<Action>
+    /// Where the screen can ask to go, sent with `.navigate(to:)`. Name every case after a
+    /// destination, going back included: `case showResults(quizID: Int)`, `case previousScreen`.
+    ///
+    /// Leave it out when the screen does not navigate: it is then `Never`, an enum with no cases,
+    /// so `.navigate(to:)` cannot be called at all.
+    associatedtype NavigationAction = Never
+
+    /// The only place where `State` changes. Returns the work to do next, if any.
+    func update(_ state: inout State, with action: Action) -> Command<Self>
 }
