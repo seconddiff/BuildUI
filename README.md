@@ -33,7 +33,7 @@ CounterView(provider: ViewStateProvider(of: Counter(), initialState: .init(count
 ```
 
 - **`Updater`**: a screen's `State`, its `Action`s, and `update(_:with:)`, the only place state changes.
-- **`Command`**: async work returned by `update(_:with:)`. `.run { trigger in … }` does the work and triggers an action with the result. Give it an ID with `.cancellable(id:cancelInFlight:)` and stop it with `.cancel(id:)`. A screen's commands are cancelled when its provider is freed, except those marked `.keepsRunningAfterClose()`, such as saving or uploading.
+- **`Command`**: async work returned by `update(_:with:)`. `.run { trigger in … }` does the work and triggers an action with the result; it captures the dependencies it uses, `.run { [api] trigger in … }`. Give it an ID with `.cancellable(id:cancelInFlight:)` and stop it with `.cancel(id:)`. A screen's commands are cancelled when its provider is freed, except those marked `.keepsRunningAfterClose()`, such as saving or uploading.
 - **`DefaultStateEquatable`**: conform `State` to it when the screen can start empty, so `initialState` can be left out. It is `Equatable & DefaultInitializable`.
 - **`ViewStateProvider`**: holds the state, runs the updater. Views read state and `trigger` actions; async code uses `triggerAndWait`.
 - **`binding(_:onChange:)`**: a `Binding` for controls that reads state and triggers an action on change: `TextField("Name", text: provider.binding(\.name, onChange: Profile.Action.nameChanged))`.
@@ -45,16 +45,19 @@ Screens never know about each other. An updater says *where it wants to go* with
 
 ```swift
 struct Quiz: Updater {
-    struct State: DefaultStateEquatable { var isSaving = false }
+    struct State: DefaultStateEquatable { var answer = 0, isSaving = false }
     enum Action: Equatable { case saveTapped, saved(quizID: Int), closeTapped }
     enum NavigationAction: Equatable { case showResults(quizID: Int), previousScreen }
+
+    @Dependency(QuizClient.self) var quizClient   // see Dependencies
 
     func update(_ state: inout State, with action: Action) -> Command<Self> {
         switch action {
         case .saveTapped:
             state.isSaving = true
-            return .run { [api] trigger in
-                let quizID = await api.save()
+            let answer = state.answer
+            return .run { [quizClient] trigger in
+                let quizID = await quizClient.save(answer)
                 await trigger(.saved(quizID: quizID))
             }
         case .saved(let quizID):
@@ -293,6 +296,11 @@ router.present(.gearName, withDependencies: {
 - Opening the sheet again gives a fresh store, and closing it frees the store.
 
 `RouterStack` builds each screen with its router's dependencies, so nothing else is needed.
+
+Only screens the router builds get them. Create a screen's providers where the router builds it,
+in `RouterStack`'s `root` or `destination`, and show other screens of the flow with the router.
+A provider created later inside a view's `body`, such as for a local `.sheet(isPresented:)`, gets
+the app's values instead: a different store.
 
 ## Previews
 
