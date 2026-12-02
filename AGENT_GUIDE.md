@@ -495,6 +495,9 @@ app:
 | **Mapper** (`NoteMapper`) | Turns DTOs into domain models and back; throws when the data makes no sense | sends requests |
 | **`Server`** | Builds requests for the app's backend, sends them, checks status codes, decodes JSON | knows any domain model |
 
+The example app's [`QuizKitImplementation/Data`](https://github.com/seconddiff/BuildUIExample/tree/main/Modules/QuizKitImplementation/Sources/QuizKitImplementation/Data)
+does all of this, with tests.
+
 Name API clients after the data (`NotesAPI.fetchNotes`), never after endpoints
 (`getNotesV2List`). A DTO belongs to one source: a second server gets its own DTOs.
 
@@ -840,7 +843,7 @@ public struct GearFeature: Feature {
     }
 }
 
-extension GearClient: DependencyKey {
+extension GearClient: @retroactive DependencyKey {   // section 7 for the live value
     public static let liveValue = GearClient(gearCount: { _ in /* call the server */ 3 })
 }
 
@@ -855,6 +858,8 @@ extension GearClient: DependencyKey {
 - A flow that needs a scoped store offers a public static function the app passes to `present`:
   `public static func newDraft(_ dependencies: inout DependencyValues) { dependencies[DraftStore.self] = DraftStore() }`.
 - `FeatureRouter` has no `path`: replace a screen with `router.pop(); router.push(.next)`.
+- Write `@retroactive DependencyKey` when the contracts are in another package, as in 11.1:
+  without it Swift warns. Leave it out when both modules are in one package: there it is an error.
 
 ### 11.4 The app
 

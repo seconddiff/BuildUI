@@ -434,8 +434,8 @@ public struct GearClient: DependencyInterface {
     public static let testValue = GearClient(gearCount: { _ in 0 })
 }
 
-// GearImplementation
-extension GearClient: DependencyKey {
+// GearImplementation, its own package: `@retroactive` (leave it out if Gear is in the same package)
+extension GearClient: @retroactive DependencyKey {
     public static let liveValue = GearClient(gearCount: { try await GearAPI().count(for: $0) })
 }
 

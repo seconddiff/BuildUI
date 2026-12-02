@@ -60,7 +60,7 @@ public protocol DependencyKey: DependencyInterface {
 ///     public static let testValue = GearClient(fetchGear: { [] })
 /// }
 ///
-/// // GearImplementation
+/// // GearImplementation. In a package other than Gear's, write `@retroactive DependencyKey`.
 /// extension GearClient: DependencyKey {
 ///     public static let liveValue = GearClient(fetchGear: { try await GearAPI().fetchAll() })
 /// }
