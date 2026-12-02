@@ -67,47 +67,39 @@ struct Quiz: Updater {
 }
 ```
 
-The router creates each screen's provider and handles its navigation actions. It is the only
-place that knows every screen:
+A `Router` owns the navigation state, and `RouterStack` shows it. Where the router is created is
+the one place that knows every screen:
 
 ```swift
-@MainActor @Observable
-final class AppRouter {
-    enum Route: Hashable { case results(quizID: Int) }
-
-    var path: [Route] = []
-
-    func quiz() -> some View {
-        QuizView(provider: ViewStateProvider(of: Quiz()) { [weak self] navigationAction in
-            switch navigationAction {
-            case .showResults(let quizID): self?.path.append(.results(quizID: quizID))
-            case .previousScreen: self?.path.removeLast()
-            }
-        })
-    }
-
-    @ViewBuilder
-    func view(for route: Route) -> some View {
-        switch route {
-        case .results(let quizID):
-            ResultsView(provider: ViewStateProvider(of: Results(), initialState: .init(quizID: quizID)) { … })
-        }
-    }
+enum AppRoute: Hashable {
+    case results(quizID: Int)
 }
 
 struct AppView: View {
-    @State private var router = AppRouter()
+    @State private var router = Router<AppRoute>()
 
     var body: some View {
-        NavigationStack(path: $router.path) {
-            router.quiz()
-                .navigationDestination(for: AppRouter.Route.self) { router.view(for: $0) }
+        RouterStack(router) {
+            QuizView(provider: ViewStateProvider(of: Quiz()) { navigationAction in
+                switch navigationAction {
+                case .showResults(let quizID): router.push(.results(quizID: quizID))
+                case .previousScreen: router.pop()
+                }
+            })
+        } destination: { route in
+            switch route {
+            case .results(let quizID):
+                ResultsView(provider: ViewStateProvider(of: Results(), initialState: .init(quizID: quizID)) { _ in
+                    router.popToRoot()
+                })
+            }
         }
     }
 }
 ```
 
 - Views only know their own provider: `QuizView` never sees the router.
+- Navigation is plain state: `router.path` can be tested, saved, or set from a deep link with `Router(path: [...])`.
 - Screens that do not navigate leave `NavigationAction` out; `.navigate(to:)` then cannot be called.
 - Previews and tests leave `onNavigation` out, or pass a closure that records what was asked for.
 
