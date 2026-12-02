@@ -17,17 +17,92 @@
 ///     state.number = number
 ///     return .none
 /// ```
+///
+/// ## Cancelling
+///
+/// Give a command an ID with `cancellable(id:cancelInFlight:)`, and stop it later with
+/// `.cancel(id:)`:
+///
+/// ```swift
+/// case .startTimerTapped:
+///     return .run { trigger in … }.cancellable(id: "timer")
+/// case .stopTimerTapped:
+///     return .cancel(id: "timer")
+/// ```
+///
+/// Commands are also cancelled when the screen closes (its provider is freed). Mark work that must
+/// finish anyway, such as saving or uploading, with `keepsRunningAfterClose()`.
 public struct Command<Action> {
-    let operation: (@Sendable (Trigger<Action>) async -> Void)?
+    enum Work {
+        case none
+        case run(@Sendable (Trigger<Action>) async -> Void)
+        case cancel(id: AnyHashable)
+    }
+
+    let work: Work
+    var id: AnyHashable?
+    var cancelInFlight = false
+    var survivesClose = false
 
     /// No work to do.
     public static var none: Self {
-        Self(operation: nil)
+        Self(work: .none)
     }
 
     /// Runs `operation` in the background. Use the `trigger` it receives to send results back.
     public static func run(_ operation: @escaping @Sendable (Trigger<Action>) async -> Void) -> Self {
-        Self(operation: operation)
+        Self(work: .run(operation))
+    }
+
+    /// Cancels every running command that was given `id`.
+    public static func cancel(id: some Hashable) -> Self {
+        Self(work: .cancel(id: AnyHashable(id)))
+    }
+
+    /// Gives this command an ID, so it can be cancelled with `.cancel(id:)`.
+    ///
+    /// - Parameter cancelInFlight: When `true`, starting this command first cancels any command
+    ///   already running with the same ID, so only the newest one runs. Use it where only the
+    ///   latest result matters, such as search-as-you-type or refresh.
+    ///
+    /// ```swift
+    /// case .queryChanged(let query):
+    ///     state.query = query
+    ///     return .run { trigger in
+    ///         try await Task.sleep(for: .milliseconds(300))   // debounce
+    ///         await trigger(.resultsLoaded(await api.search(query)))
+    ///     }
+    ///     .cancellable(id: "search", cancelInFlight: true)
+    /// ```
+    public func cancellable(id: some Hashable, cancelInFlight: Bool = false) -> Self {
+        var copy = self
+        copy.id = AnyHashable(id)
+        copy.cancelInFlight = cancelInFlight
+        return copy
+    }
+
+    /// Lets this command finish even if the screen closes first. Use it for work that must not be
+    /// lost halfway, such as saving or uploading.
+    ///
+    /// ```swift
+    /// case .saveTapped:
+    ///     state.isSaving = true
+    ///     return .run { trigger in
+    ///         await api.save(draft)
+    ///         await trigger(.saved)
+    ///     }
+    ///     .keepsRunningAfterClose()
+    /// ```
+    ///
+    /// - Closing the screen does not cancel it, and neither does cancelling a `triggerAndWait`
+    ///   caller, such as a `.task` whose view disappears.
+    /// - `.cancel(id:)` and `cancelInFlight` still cancel it, because the updater asked for that.
+    /// - Actions it triggers after the screen has closed are dropped: there is no screen left to
+    ///   update. The work itself still runs to the end.
+    public func keepsRunningAfterClose() -> Self {
+        var copy = self
+        copy.survivesClose = true
+        return copy
     }
 }
 
@@ -35,11 +110,15 @@ public struct Command<Action> {
 ///
 /// Call it like a function: `await trigger(.numberLoaded(42))`. It hops to the main actor, where
 /// the provider runs `update(_:with:)`.
+///
+/// Once its command has been cancelled, it does nothing, so a cancelled command can never write
+/// an old result over newer state.
 @MainActor
 public struct Trigger<Action>: Sendable {
     let trigger: @MainActor @Sendable (Action) -> Void
 
     public func callAsFunction(_ action: Action) {
+        guard !Task.isCancelled else { return }
         trigger(action)
     }
 }
