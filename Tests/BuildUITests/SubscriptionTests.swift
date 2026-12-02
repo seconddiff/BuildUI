@@ -39,23 +39,23 @@ struct Inbox: Updater {
 struct SubscriptionTests {
     @Test func receivesEveryMessage() async {
         let (messages, send) = AsyncStream<String>.makeStream()
-        let provider = TestViewStateProvider(of: Inbox()) {
+        let model = TestViewModel(of: Inbox()) {
             $0[MessageClient.self] = MessageClient(messages: { messages })
         }
 
-        await provider.trigger(.appeared)
+        await model.trigger(.appeared)
         send.yield("Hi")
-        await provider.receive(.messageReceived("Hi")) { $0.messages = ["Hi"] }
+        await model.receive(.messageReceived("Hi")) { $0.messages = ["Hi"] }
         send.yield("How are you?")
-        await provider.receive(.messageReceived("How are you?")) { $0.messages = ["Hi", "How are you?"] }
+        await model.receive(.messageReceived("How are you?")) { $0.messages = ["Hi", "How are you?"] }
 
         send.finish()   // the connection closes, so the subscription ends
-        await provider.finish()
+        await model.finish()
     }
 
     @Test func closingTheScreenStopsTheSubscription() async {
         let (stopped, reportStopped) = AsyncStream<Void>.makeStream()
-        var provider: ViewStateProviderOf<Inbox>? = ViewStateProvider(of: Inbox(), withDependencies: {
+        var model: ViewModelOf<Inbox>? = ViewModel(of: Inbox(), withDependencies: {
             $0[MessageClient.self] = MessageClient(messages: {
                 AsyncStream { continuation in
                     continuation.onTermination = { _ in reportStopped.yield() }
@@ -63,9 +63,9 @@ struct SubscriptionTests {
             })
         })
 
-        provider?.trigger(.appeared)
+        model?.trigger(.appeared)
         await Task.yield()   // let the subscription start
-        provider = nil       // the screen closes
+        model = nil       // the screen closes
 
         var iterator = stopped.makeAsyncIterator()
         await iterator.next()   // returns only once the stream was stopped
@@ -74,7 +74,7 @@ struct SubscriptionTests {
     @Test func appearingAgainDoesNotSubscribeTwice() async {
         let (subscriptions, countSubscription) = AsyncStream<Void>.makeStream()
         let (stopped, reportStopped) = AsyncStream<Void>.makeStream()
-        let provider = ViewStateProvider(of: Inbox(), withDependencies: {
+        let model = ViewModel(of: Inbox(), withDependencies: {
             $0[MessageClient.self] = MessageClient(messages: {
                 countSubscription.yield()
                 return AsyncStream { continuation in
@@ -83,11 +83,11 @@ struct SubscriptionTests {
             })
         })
 
-        provider.trigger(.appeared)
+        model.trigger(.appeared)
         var subscriptionIterator = subscriptions.makeAsyncIterator()
         await subscriptionIterator.next()   // first subscription started
 
-        provider.trigger(.appeared)         // e.g. coming back from a pushed screen
+        model.trigger(.appeared)         // e.g. coming back from a pushed screen
         var stoppedIterator = stopped.makeAsyncIterator()
         await stoppedIterator.next()        // the first one was stopped…
         await subscriptionIterator.next()   // …and replaced by a second one

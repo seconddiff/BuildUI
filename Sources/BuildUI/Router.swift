@@ -110,7 +110,7 @@ public final class Router<Route: Hashable> {
         presented = Presentation(route: route, style: style, router: child)
     }
 
-    /// Runs `body` with this stack's dependencies, so providers it creates get them.
+    /// Runs `body` with this stack's dependencies, so view models it creates get them.
     /// `RouterStack` builds every screen of the stack this way.
     package func withDependencies<Result>(_ body: () -> Result) -> Result {
         DependencyValues.$current.withValue(dependencies, operation: body)

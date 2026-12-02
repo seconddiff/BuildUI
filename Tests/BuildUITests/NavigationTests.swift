@@ -44,27 +44,27 @@ final class RecordingRouter {
 struct NavigationTests {
     @Test func navigateIsHandedToTheHandlerStraightAway() {
         let router = RecordingRouter()
-        let provider = ViewStateProvider(of: Quiz()) { router.navigationActions.append($0) }
+        let model = ViewModel(of: Quiz()) { router.navigationActions.append($0) }
 
-        provider.trigger(.closeTapped)
+        model.trigger(.closeTapped)
 
         #expect(router.navigationActions == [.previousScreen])
     }
 
     @Test func navigationCanFollowAsyncWork() async {
         let router = RecordingRouter()
-        let provider = ViewStateProvider(of: Quiz()) { router.navigationActions.append($0) }
+        let model = ViewModel(of: Quiz()) { router.navigationActions.append($0) }
 
-        await provider.triggerAndWait(.saveTapped)
+        await model.triggerAndWait(.saveTapped)
 
         #expect(router.navigationActions == [.showResults(quizID: 7)])
-        #expect(provider.isSaving == false)
+        #expect(model.isSaving == false)
     }
 
     @Test func withoutAHandlerNavigationIsIgnored() {
         // Like a preview: the screen works, it just goes nowhere.
-        let provider = ViewStateProvider(of: Quiz())
-        provider.trigger(.closeTapped)
-        #expect(provider.state == Quiz.State())
+        let model = ViewModel(of: Quiz())
+        model.trigger(.closeTapped)
+        #expect(model.state == Quiz.State())
     }
 }

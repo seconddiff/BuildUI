@@ -44,16 +44,16 @@ struct Tracked: Updater {
 struct SyncDependencyTests {
     @Test func aDependencyIsUsedInsideRunWithoutAwait() async {
         let (events, tracked) = AsyncStream<String>.makeStream()
-        let provider = TestViewStateProvider(of: Tracked()) {
+        let model = TestViewModel(of: Tracked()) {
             $0[Tracker.self] = Tracker(
                 track: { tracked.yield($0) },
                 numbers: { AsyncStream { $0.yield(2); $0.yield(3); $0.finish() } }
             )
         }
-        await provider.trigger(.saveTapped)
-        await provider.receive(.numberArrived(2)) { $0.total = 2 }
-        await provider.receive(.numberArrived(3)) { $0.total = 5 }
-        await provider.finish()
+        await model.trigger(.saveTapped)
+        await model.receive(.numberArrived(2)) { $0.total = 2 }
+        await model.receive(.numberArrived(3)) { $0.total = 5 }
+        await model.finish()
 
         var iterator = events.makeAsyncIterator()
         #expect(await iterator.next() == "saved")

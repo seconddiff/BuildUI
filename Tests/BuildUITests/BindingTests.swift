@@ -34,45 +34,45 @@ struct Profile: Updater {
 @MainActor
 struct BindingTests {
     @Test func bindingReadsState() {
-        let provider = ViewStateProvider(of: Profile(), initialState: .init(name: "Ann"))
-        let name = provider.binding(\.name, onChange: Profile.Action.nameChanged)
+        let model = ViewModel(of: Profile(), initialState: .init(name: "Ann"))
+        let name = model.binding(\.name, onChange: Profile.Action.nameChanged)
         #expect(name.wrappedValue == "Ann")
     }
 
     @Test func writingTriggersTheActionAndUpdatesStateStraightAway() {
-        let provider = ViewStateProvider(of: Profile())
-        let isSubscribed = provider.binding(\.isSubscribed, onChange: Profile.Action.subscribedToggled)
+        let model = ViewModel(of: Profile())
+        let isSubscribed = model.binding(\.isSubscribed, onChange: Profile.Action.subscribedToggled)
 
         isSubscribed.wrappedValue = true
 
-        #expect(provider.isSubscribed)
+        #expect(model.isSubscribed)
         #expect(isSubscribed.wrappedValue)
     }
 
     @Test func theUpdaterDecidesWhatIsStored() {
-        let provider = ViewStateProvider(of: Profile())
-        let name = provider.binding(\.name, onChange: Profile.Action.nameChanged)
+        let model = ViewModel(of: Profile())
+        let name = model.binding(\.name, onChange: Profile.Action.nameChanged)
 
         name.wrappedValue = "Alexander"
 
-        #expect(provider.name == "Alexa")
+        #expect(model.name == "Alexa")
     }
 
     @Test func fixedActionIgnoresTheNewValue() {
-        let provider = ViewStateProvider(of: Profile())
-        let isShowingError = provider.binding(\.isShowingError, onChange: .errorDismissed)
+        let model = ViewModel(of: Profile())
+        let isShowingError = model.binding(\.isShowingError, onChange: .errorDismissed)
 
         isShowingError.wrappedValue = false
 
-        #expect(provider.isShowingError == false)
+        #expect(model.isShowingError == false)
     }
 
     @Test func aClosureCanAdjustTheValueFirst() {
-        let provider = ViewStateProvider(of: Profile())
-        let name = provider.binding(\.name, onChange: { .nameChanged($0.uppercased()) })
+        let model = ViewModel(of: Profile())
+        let name = model.binding(\.name, onChange: { .nameChanged($0.uppercased()) })
 
         name.wrappedValue = "ann"
 
-        #expect(provider.name == "ANN")
+        #expect(model.name == "ANN")
     }
 }

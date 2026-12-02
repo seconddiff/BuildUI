@@ -7,9 +7,9 @@ import SwiftUI
 /// the router of the stack the screen appears in: navigate with that one, so a screen pushed
 /// inside a sheet stays inside the sheet.
 ///
-/// Screens are built with their router's dependencies, so a provider created in `root` or
+/// Screens are built with their router's dependencies, so a view model created in `root` or
 /// `destination` gets the scoped stores given to `Router.present(_:as:withDependencies:)`.
-/// Only those do: a provider created later inside a view's `body`, such as for a local
+/// Only those do: a view model created later inside a view's `body`, such as for a local
 /// `.sheet(isPresented:)`, gets the app's values. Show the flow's screens with the router.
 ///
 /// ```swift
@@ -18,7 +18,7 @@ import SwiftUI
 ///
 ///     var body: some View {
 ///         RouterStack(router) {
-///             QuizView(provider: ViewStateProvider(of: Quiz()) { navigationAction in
+///             QuizView(model: ViewModel(of: Quiz()) { navigationAction in
 ///                 switch navigationAction {
 ///                 case .showResults(let quizID): router.push(.results(quizID: quizID))
 ///                 case .previousScreen: router.back()

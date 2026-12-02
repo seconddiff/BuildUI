@@ -87,7 +87,7 @@ extension DependencyKey {
 /// uses, as `[quizClient]` does above. Without it, a dependency used without `await` inside
 /// `.run` does not compile.
 ///
-/// The value comes from the provider running the updater: `liveValue` in the app, `previewValue`
+/// The value comes from the view model running the updater: `liveValue` in the app, `previewValue`
 /// in Xcode Previews, or whatever a test or `withDependencies` put in its place.
 @propertyWrapper
 public struct Dependency<Value: DependencyKey>: Sendable {
@@ -98,17 +98,17 @@ public struct Dependency<Value: DependencyKey>: Sendable {
     }
 }
 
-/// The dependencies a provider runs its updater and commands with.
+/// The dependencies a view model runs its updater and commands with.
 ///
-/// Change them when creating a provider, to replace a live value in a preview or test:
+/// Change them when creating a view model, to replace a live value in a preview or test:
 ///
 /// ```swift
-/// ViewStateProvider(of: Quiz(), withDependencies: { $0[QuizClient.self] = .previewValue })
-/// TestViewStateProvider(of: Quiz()) { $0[QuizClient.self] = QuizClient(save: { _ in 7 }) }
+/// ViewModel(of: Quiz(), withDependencies: { $0[QuizClient.self] = .previewValue })
+/// TestViewModel(of: Quiz()) { $0[QuizClient.self] = QuizClient(save: { _ in 7 }) }
 /// ```
 public struct DependencyValues: Sendable {
-    /// The values for the code running now. Each provider sets its own while it runs its updater
-    /// and its commands, so overrides never leak from one provider, or one test, to another.
+    /// The values for the code running now. Each view model sets its own while it runs its updater
+    /// and its commands, so overrides never leak from one view model, or one test, to another.
     @TaskLocal package static var current = DependencyValues()
 
     /// Where the code is running, which decides the value of a dependency nobody replaced.
@@ -117,7 +117,7 @@ public struct DependencyValues: Sendable {
         case live
         /// Xcode Previews: `previewValue`.
         case preview
-        /// A `TestViewStateProvider`: fails the test, then uses `testValue`.
+        /// A `TestViewModel`: fails the test, then uses `testValue`.
         case test(reportMissingOverride: @Sendable (String) -> Void)
     }
 

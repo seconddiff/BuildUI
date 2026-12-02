@@ -150,8 +150,8 @@ struct SharedTests {
 struct StoreTests {
     @Test func savingOnOneScreenUpdatesAnother() async {
         let store = QuizStore(save: { _ in 7 })
-        let list = ViewStateProvider(of: QuizList(), withDependencies: { $0[QuizStore.self] = store })
-        let editor = ViewStateProvider(of: QuizEditor(), withDependencies: { $0[QuizStore.self] = store })
+        let list = ViewModel(of: QuizList(), withDependencies: { $0[QuizStore.self] = store })
+        let editor = ViewModel(of: QuizEditor(), withDependencies: { $0[QuizStore.self] = store })
 
         list.trigger(.appeared)
         editor.trigger(.titleChanged("Capitals"))
@@ -166,7 +166,7 @@ struct StoreTests {
 
     @Test func listTestedOnItsOwn() async {
         let store = QuizStore(save: { _ in 7 })
-        let list = TestViewStateProvider(of: QuizList()) { $0[QuizStore.self] = store }
+        let list = TestViewModel(of: QuizList()) { $0[QuizStore.self] = store }
 
         await list.trigger(.appeared)
         await list.receive(.quizzesChanged([]))   // the value now
@@ -182,7 +182,7 @@ struct StoreTests {
 
     @Test func editorTestedOnItsOwn() async {
         let store = QuizStore(save: { _ in 7 })
-        let editor = TestViewStateProvider(of: QuizEditor()) { $0[QuizStore.self] = store }
+        let editor = TestViewModel(of: QuizEditor()) { $0[QuizStore.self] = store }
 
         await editor.trigger(.titleChanged("Capitals")) { $0.title = "Capitals" }
         await editor.trigger(.saveTapped)

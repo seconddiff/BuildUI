@@ -36,17 +36,17 @@ struct RouterTests {
 
     @Test func aScreenNavigatesThroughTheRouter() async {
         let router = Router<AppRoute>()
-        let provider = ViewStateProvider(of: Quiz()) { navigationAction in
+        let model = ViewModel(of: Quiz()) { navigationAction in
             switch navigationAction {
             case .showResults(let quizID): router.push(.results(quizID: quizID))
             case .previousScreen: router.pop()
             }
         }
 
-        await provider.triggerAndWait(.saveTapped)
+        await model.triggerAndWait(.saveTapped)
         #expect(router.path == [.results(quizID: 7)])
 
-        provider.trigger(.closeTapped)
+        model.trigger(.closeTapped)
         #expect(router.path.isEmpty)
     }
 
@@ -129,8 +129,8 @@ struct RouterTests {
 
     @Test func theSameScreenWorksPushedOrPresented() {
         // `previousScreen` mapped to `back()` closes a sheet, or pops a pushed screen.
-        func quiz(_ router: Router<AppRoute>) -> ViewStateProviderOf<Quiz> {
-            ViewStateProvider(of: Quiz()) { navigationAction in
+        func quiz(_ router: Router<AppRoute>) -> ViewModelOf<Quiz> {
+            ViewModel(of: Quiz()) { navigationAction in
                 switch navigationAction {
                 case .showResults(let quizID): router.push(.results(quizID: quizID))
                 case .previousScreen: router.back()

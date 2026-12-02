@@ -1,7 +1,7 @@
 /// Async work an updater asks for, such as loading from an API.
 ///
 /// `update(_:with:)` must stay quick and synchronous, so it cannot `await` anything. Instead it
-/// returns a `Command` describing the work, and the provider runs it. When the work has a result,
+/// returns a `Command` describing the work, and the view model runs it. When the work has a result,
 /// the command triggers another action with it, and `update(_:with:)` puts it into state:
 ///
 /// ```swift
@@ -30,12 +30,12 @@
 ///     return .cancel(id: "timer")
 /// ```
 ///
-/// Commands are also cancelled when the screen closes (its provider is freed). Mark work that must
+/// Commands are also cancelled when the screen closes (its view model is freed). Mark work that must
 /// finish anyway, such as saving or uploading, with `keepsRunningAfterClose()`.
 ///
 /// ## Navigating
 ///
-/// Ask to go somewhere else with `.navigate(to:)`. Whoever created the provider, usually a router,
+/// Ask to go somewhere else with `.navigate(to:)`. Whoever created the view model, usually a router,
 /// decides what that means:
 ///
 /// ```swift
@@ -115,7 +115,7 @@ public struct Command<U: Updater> {
         Self(work: .cancel(id: AnyHashable(id)))
     }
 
-    /// Asks to navigate. The provider passes `navigationAction` to its `onNavigation` handler
+    /// Asks to navigate. The view model passes `navigationAction` to its `onNavigation` handler
     /// straight away; the updater never knows which screen comes next or how it is shown.
     public static func navigate(to navigationAction: U.NavigationAction) -> Self {
         Self(work: .navigate(navigationAction))
@@ -168,10 +168,10 @@ public struct Command<U: Updater> {
     }
 }
 
-/// Handed to a command so it can trigger actions back on the provider.
+/// Handed to a command so it can trigger actions back on the view model.
 ///
 /// Call it like a function: `await trigger(.numberLoaded(42))`. It hops to the main actor, where
-/// the provider runs `update(_:with:)`.
+/// the view model runs `update(_:with:)`.
 ///
 /// Once its command has been cancelled, it does nothing, so a cancelled command can never write
 /// an old result over newer state. Call it from the command's own task: inside a separate

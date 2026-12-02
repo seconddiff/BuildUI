@@ -51,23 +51,23 @@ struct Dashboard: Updater {
 @MainActor
 struct MergeTests {
     @Test func everyMergedCommandRuns() async {
-        let provider = ViewStateProvider(of: Dashboard(ticks: { AsyncStream { _ in } }))
-        await provider.triggerAndWait(.appeared)   // waits for both
-        #expect(provider.loaded == ["news", "weather"])
+        let model = ViewModel(of: Dashboard(ticks: { AsyncStream { _ in } }))
+        await model.triggerAndWait(.appeared)   // waits for both
+        #expect(model.loaded == ["news", "weather"])
     }
 
     @Test func oneActionStopsTheTimerAndLeaves() async {
         let (ticks, tick) = AsyncStream<Void>.makeStream()
-        let provider = TestViewStateProvider(of: Dashboard(ticks: { ticks }))
+        let model = TestViewModel(of: Dashboard(ticks: { ticks }))
 
-        await provider.trigger(.startTimer)
+        await model.trigger(.startTimer)
         tick.yield()
-        await provider.receive(.tick) { $0.ticks = 1 }
+        await model.receive(.tick) { $0.ticks = 1 }
 
-        await provider.trigger(.doneTapped)
-        provider.receiveNavigation(to: .previousScreen)
+        await model.trigger(.doneTapped)
+        model.receiveNavigation(to: .previousScreen)
         tick.yield()          // the timer is stopped: nothing arrives
-        await provider.finish()
+        await model.finish()
     }
 
     @Test func anIDOnAMergeAppliesToEachCommandInIt() async {
@@ -90,10 +90,10 @@ struct MergeTests {
                 }
             }
         }
-        let provider = ViewStateProvider(of: Loader(reportStopped: { reportStopped.yield() }))
+        let model = ViewModel(of: Loader(reportStopped: { reportStopped.yield() }))
 
-        provider.trigger(.load)
-        provider.trigger(.stop)
+        model.trigger(.load)
+        model.trigger(.stop)
 
         var iterator = stopped.makeAsyncIterator()
         await iterator.next()

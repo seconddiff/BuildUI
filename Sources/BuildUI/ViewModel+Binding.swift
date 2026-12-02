@@ -1,6 +1,6 @@
 import SwiftUI
 
-extension ViewStateProvider {
+extension ViewModel {
     /// A `Binding` for controls such as `TextField`, `Toggle`, `Slider` or `.sheet(isPresented:)`.
     ///
     /// It reads from `state`. When the control changes the value, it triggers the `onChange`
@@ -8,8 +8,8 @@ extension ViewStateProvider {
     /// `update(_:with:)`. Pass the action's case directly:
     ///
     /// ```swift
-    /// TextField("Name", text: provider.binding(\.name, onChange: Profile.Action.nameChanged))
-    /// Toggle("Subscribe", isOn: provider.binding(\.isSubscribed, onChange: Profile.Action.subscribedToggled))
+    /// TextField("Name", text: model.binding(\.name, onChange: Profile.Action.nameChanged))
+    /// Toggle("Subscribe", isOn: model.binding(\.isSubscribed, onChange: Profile.Action.subscribedToggled))
     /// ```
     ///
     /// A closure works too, when the value needs changing first:
@@ -35,8 +35,8 @@ extension ViewStateProvider {
     /// user dismisses:
     ///
     /// ```swift
-    /// .alert("Error", isPresented: provider.binding(\.isShowingError, onChange: .errorDismissed)) { }
-    /// .sheet(isPresented: provider.binding(\.isShowingHelp, onChange: .helpDismissed)) { HelpView() }
+    /// .alert("Error", isPresented: model.binding(\.isShowingError, onChange: .errorDismissed)) { }
+    /// .sheet(isPresented: model.binding(\.isShowingHelp, onChange: .helpDismissed)) { HelpView() }
     /// ```
     public func binding<Value>(
         _ keyPath: KeyPath<U.State, Value>,

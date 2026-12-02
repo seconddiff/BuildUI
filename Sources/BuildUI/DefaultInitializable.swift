@@ -1,6 +1,6 @@
 /// A type that can be created with no arguments.
 ///
-/// Conform a screen's `State` to it when the screen can start from an empty state. The provider
+/// Conform a screen's `State` to it when the screen can start from an empty state. The view model
 /// then no longer needs an `initialState`:
 ///
 /// ```swift
@@ -8,8 +8,8 @@
 ///     var count = 0
 /// }
 ///
-/// ViewStateProvider(of: Counter())                                   // starts from State()
-/// ViewStateProvider(of: Counter(), initialState: .init(count: 99))   // still possible
+/// ViewModel(of: Counter())                                   // starts from State()
+/// ViewModel(of: Counter(), initialState: .init(count: 99))   // still possible
 /// ```
 ///
 /// A struct whose properties all have default values already has `init()`, so conforming
@@ -26,7 +26,7 @@ public protocol DefaultInitializable {
 ///     var count = 0
 /// }
 ///
-/// ViewStateProvider(of: Counter())   // starts from State()
+/// ViewModel(of: Counter())   // starts from State()
 /// ```
 ///
 /// A state that needs data to start, such as an ID, conforms to plain `Equatable` and is passed in

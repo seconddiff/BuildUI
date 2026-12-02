@@ -28,11 +28,11 @@ struct Counter: Updater {
 }
 
 struct CounterView: View {
-    @State var provider: ViewStateProviderOf<Counter>
+    @State var model: ViewModelOf<Counter>
 
     var body: some View {
-        Text("\(provider.count)")
-        Button("+") { provider.trigger(.incrementTapped) }
+        Text("\(model.count)")
+        Button("+") { model.trigger(.incrementTapped) }
     }
 }
 
@@ -139,7 +139,7 @@ struct AppView: View {
 
     var body: some View {
         RouterStack(router) {
-            CounterView(provider: ViewStateProvider(of: Counter()))
+            CounterView(model: ViewModel(of: Counter()))
         } destination: { route, _ in
             switch route {
             case .results(let quizID): Text("Results \(quizID)")
@@ -150,24 +150,24 @@ struct AppView: View {
 
 struct ReadmeExamplesTests {
     @Test func counter() async {
-        let provider = TestViewStateProvider(of: Counter())
-        await provider.trigger(.incrementTapped) { $0.count = 1 }
-        await provider.finish()
+        let model = TestViewModel(of: Counter())
+        await model.trigger(.incrementTapped) { $0.count = 1 }
+        await model.finish()
     }
 
     @Test func savingShowsResults() async {
-        let provider = TestViewStateProvider(of: Quiz()) {
+        let model = TestViewModel(of: Quiz()) {
             $0[QuizClient.self] = QuizClient(save: { _ in 7 })
         }
-        await provider.trigger(.saveTapped) { $0.isSaving = true }
-        await provider.receive(.saved(quizID: 7)) { $0.isSaving = false }
-        provider.receiveNavigation(to: .showResults(quizID: 7))
-        await provider.finish()
+        await model.trigger(.saveTapped) { $0.isSaving = true }
+        await model.receive(.saved(quizID: 7)) { $0.isSaving = false }
+        model.receiveNavigation(to: .showResults(quizID: 7))
+        await model.finish()
     }
 
     @Test func listFollowsTheStore() async {
         let store = QuizStore(api: .test)
-        let list = TestViewStateProvider(of: QuizList()) { $0[QuizStore.self] = store }
+        let list = TestViewModel(of: QuizList()) { $0[QuizStore.self] = store }
         await list.trigger(.appeared)
         await list.receive(.quizzesChanged([]))
         store.add(title: "Capitals")

@@ -55,41 +55,41 @@ struct NumberLoader: Updater {
 }
 
 @MainActor
-struct ViewStateProviderTests {
+struct ViewModelTests {
     @Test func startsWithInitialState() {
-        let provider = ViewStateProvider(of: Counter(), initialState: .init(count: 5))
-        #expect(provider.count == 5)
+        let model = ViewModel(of: Counter(), initialState: .init(count: 5))
+        #expect(model.count == 5)
     }
 
     @Test func triggerRunsTheUpdater() {
-        let provider = ViewStateProvider(of: Counter())
-        provider.trigger(.incrementTapped)
-        provider.trigger(.incrementTapped)
-        provider.trigger(.decrementTapped)
-        #expect(provider.state == Counter.State(count: 1))
+        let model = ViewModel(of: Counter())
+        model.trigger(.incrementTapped)
+        model.trigger(.incrementTapped)
+        model.trigger(.decrementTapped)
+        #expect(model.state == Counter.State(count: 1))
     }
 
     @Test func stateChangesStraightAwayBeforeTheCommandFinishes() {
-        let provider = ViewStateProvider(of: NumberLoader(fetchNumber: { 42 }))
-        provider.trigger(.loadTapped)
-        #expect(provider.isLoading)
-        #expect(provider.number == nil)
+        let model = ViewModel(of: NumberLoader(fetchNumber: { 42 }))
+        model.trigger(.loadTapped)
+        #expect(model.isLoading)
+        #expect(model.number == nil)
     }
 
     @Test func commandTriggersItsResultBack() async {
-        let provider = ViewStateProvider(of: NumberLoader(fetchNumber: { 42 }))
-        await provider.triggerAndWait(.loadTapped)
-        #expect(provider.state == NumberLoader.State(isLoading: false, number: 42))
+        let model = ViewModel(of: NumberLoader(fetchNumber: { 42 }))
+        await model.triggerAndWait(.loadTapped)
+        #expect(model.state == NumberLoader.State(isLoading: false, number: 42))
     }
 
-    @Test func viewStateProviderOfIsTheSameType() {
-        let provider: ViewStateProviderOf<Counter> = ViewStateProvider(of: Counter())
-        provider.trigger(.incrementTapped)
-        #expect(provider.count == 1)
+    @Test func viewModelOfIsTheSameType() {
+        let model: ViewModelOf<Counter> = ViewModel(of: Counter())
+        model.trigger(.incrementTapped)
+        #expect(model.count == 1)
     }
 
     @Test func defaultInitializableStateStartsFromInit() {
-        let provider = ViewStateProvider(of: Counter())
-        #expect(provider.state == Counter.State())
+        let model = ViewModel(of: Counter())
+        #expect(model.state == Counter.State())
     }
 }

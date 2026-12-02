@@ -3,25 +3,25 @@ import Observation
 /// Holds a screen's state and runs its updater. The view reads from it and triggers actions on it.
 ///
 /// Views hold it in `@State`, so it survives SwiftUI rebuilding the view: with `let`, a pushed
-/// screen gets a new, empty provider whenever the navigation stack changes.
+/// screen gets a new, empty view model whenever the navigation stack changes.
 ///
 /// ```swift
 /// struct CounterView: View {
-///     @State var provider: ViewStateProviderOf<Counter>
+///     @State var model: ViewModelOf<Counter>
 ///
 ///     var body: some View {
-///         Text("\(provider.count)")                            // read state
-///         Button("+") { provider.trigger(.incrementTapped) }   // trigger an action
+///         Text("\(model.count)")                            // read state
+///         Button("+") { model.trigger(.incrementTapped) }   // trigger an action
 ///     }
 /// }
 ///
-/// CounterView(provider: ViewStateProvider(of: Counter()))
+/// CounterView(model: ViewModel(of: Counter()))
 /// ```
 ///
 /// A screen that navigates gets a handler for its `NavigationAction`s, usually from a router:
 ///
 /// ```swift
-/// QuizView(provider: ViewStateProvider(of: Quiz()) { navigationAction in
+/// QuizView(model: ViewModel(of: Quiz()) { navigationAction in
 ///     switch navigationAction {
 ///     case .showResults(let quizID): router.push(.results(quizID: quizID))
 ///     case .previousScreen: router.back()
@@ -31,20 +31,20 @@ import Observation
 @MainActor
 @Observable
 @dynamicMemberLookup
-public final class ViewStateProvider<U: Updater> {
+public final class ViewModel<U: Updater> {
     /// The current state. Views can read it, but only `trigger(_:)` can change it.
     public private(set) var state: U.State
 
     private let updater: U
 
-    /// The dependencies `update` and every command run with. Taken when the provider is created.
+    /// The dependencies `update` and every command run with. Taken when the view model is created.
     @ObservationIgnored private let dependencies: DependencyValues
 
     /// Handles the updater's `.navigate(to:)` commands. Usually set by a router.
     @ObservationIgnored package var onNavigation: ((U.NavigationAction) -> Void)?
 
     /// When set, actions triggered by commands go here instead of to the updater.
-    /// Used by `TestViewStateProvider`, which checks each one before running it.
+    /// Used by `TestViewModel`, which checks each one before running it.
     @ObservationIgnored package var onCommandAction: ((U.Action) -> Void)?
 
     /// The commands that are running, by a number unique to each run.
@@ -57,10 +57,10 @@ public final class ViewStateProvider<U: Updater> {
         let keepsRunningAfterClose: Bool
     }
 
-    /// Creates a provider that runs `updater`, starting from `initialState`.
+    /// Creates a view model that runs `updater`, starting from `initialState`.
     ///
     /// ```swift
-    /// ViewStateProvider(of: Counter(), initialState: .init(count: 99))
+    /// ViewModel(of: Counter(), initialState: .init(count: 99))
     /// ```
     ///
     /// When `State` is `DefaultInitializable`, `initialState` can be left out.
@@ -68,7 +68,7 @@ public final class ViewStateProvider<U: Updater> {
     /// - Parameters:
     ///   - onNavigation: Called with every `NavigationAction` the updater asks for. Leave it out
     ///     for screens that do not navigate, and in previews; navigation is then ignored.
-    ///   - withDependencies: Replaces dependencies for this provider only, such as in a preview:
+    ///   - withDependencies: Replaces dependencies for this view model only, such as in a preview:
     ///     `withDependencies: { $0[QuizClient.self] = QuizClient(save: { _ in 7 }) }`. Leave it out to use live values.
     public convenience init(
         of updater: U,
@@ -81,7 +81,7 @@ public final class ViewStateProvider<U: Updater> {
         self.init(of: updater, initialState: initialState, dependencies: dependencies, onNavigation: onNavigation)
     }
 
-    /// Creates a provider with exactly these dependencies. Used by `TestViewStateProvider`.
+    /// Creates a view model with exactly these dependencies. Used by `TestViewModel`.
     package init(
         of updater: U,
         initialState: U.State,
@@ -115,7 +115,7 @@ public final class ViewStateProvider<U: Updater> {
     /// is marked `keepsRunningAfterClose()`.
     ///
     /// ```swift
-    /// .refreshable { await provider.triggerAndWait(.refresh) }
+    /// .refreshable { await model.triggerAndWait(.refresh) }
     /// ```
     public func triggerAndWait(_ action: U.Action) async {
         // Captured as plain values, so the cancellation handler can run on any thread.
@@ -131,7 +131,7 @@ public final class ViewStateProvider<U: Updater> {
         }
     }
 
-    /// Lets views write `provider.count` instead of `provider.state.count`.
+    /// Lets views write `model.count` instead of `model.state.count`.
     public subscript<Value>(dynamicMember keyPath: KeyPath<U.State, Value>) -> Value {
         state[keyPath: keyPath]
     }
@@ -175,7 +175,7 @@ public final class ViewStateProvider<U: Updater> {
             }
             nextRunID += 1
             let runID = nextRunID
-            // Weak, so a long-running command does not keep a closed screen's provider alive.
+            // Weak, so a long-running command does not keep a closed screen's view model alive.
             let trigger = Trigger<U.Action> { [weak self] action in
                 guard let self else { return }
                 if let onCommandAction { onCommandAction(action) } else { self.trigger(action) }
@@ -205,13 +205,13 @@ public final class ViewStateProvider<U: Updater> {
         }
     }
 
-    /// How many commands are still running. Used by `TestViewStateProvider`.
+    /// How many commands are still running. Used by `TestViewModel`.
     package var runningCommandCount: Int {
         runningCommands.count
     }
 
     /// Does what closing the screen does: cancels running commands, except those marked
-    /// `keepsRunningAfterClose()`. Used by `TestViewStateProvider.close()`.
+    /// `keepsRunningAfterClose()`. Used by `TestViewModel.close()`.
     package func cancelCommandsForClose() {
         for (runID, command) in runningCommands where !command.keepsRunningAfterClose {
             command.task.cancel()
@@ -219,7 +219,7 @@ public final class ViewStateProvider<U: Updater> {
         }
     }
 
-    /// Cancels every running command. Used by `TestViewStateProvider`.
+    /// Cancels every running command. Used by `TestViewModel`.
     package func cancelAllCommands() {
         for command in runningCommands.values {
             command.task.cancel()
@@ -228,13 +228,13 @@ public final class ViewStateProvider<U: Updater> {
     }
 }
 
-extension ViewStateProvider where U.State: DefaultInitializable {
-    /// Creates a provider that runs `updater`, starting from an empty `State()`.
+extension ViewModel where U.State: DefaultInitializable {
+    /// Creates a view model that runs `updater`, starting from an empty `State()`.
     ///
     /// ```swift
-    /// ViewStateProvider(of: Counter())
-    /// ViewStateProvider(of: NumberLoader(fetchNumber: api.fetchNumber))
-    /// ViewStateProvider(of: Quiz()) { navigationAction in … }
+    /// ViewModel(of: Counter())
+    /// ViewModel(of: NumberLoader(fetchNumber: api.fetchNumber))
+    /// ViewModel(of: Quiz()) { navigationAction in … }
     /// ```
     public convenience init(
         of updater: U,
@@ -250,9 +250,9 @@ extension ViewStateProvider where U.State: DefaultInitializable {
     }
 }
 
-/// The type to write for a screen's provider. It reads as "the view state provider of `Counter`":
+/// The type to write for a screen's view model. It reads as "the view state view model of `Counter`":
 ///
 /// ```swift
-/// @State var provider: ViewStateProviderOf<Counter>
+/// @State var model: ViewModelOf<Counter>
 /// ```
-public typealias ViewStateProviderOf<U: Updater> = ViewStateProvider<U>
+public typealias ViewModelOf<U: Updater> = ViewModel<U>

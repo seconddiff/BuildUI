@@ -7,7 +7,7 @@ extension View {
     /// subscription:
     ///
     /// ```swift
-    /// .onLoad { provider.trigger(.appeared) }
+    /// .onLoad { model.trigger(.appeared) }
     /// ```
     ///
     /// How it differs when the view appears again, after a pushed screen is popped:

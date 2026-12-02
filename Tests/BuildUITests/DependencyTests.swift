@@ -53,29 +53,29 @@ struct Welcome: Updater {
 @MainActor
 struct DependencyTests {
     @Test func usesLiveValuesByDefault() async {
-        let provider = ViewStateProvider(of: Welcome())
-        await provider.triggerAndWait(.welcomeTapped(name: "Ann"))
-        #expect(provider.message == "Hello, Ann!")
+        let model = ViewModel(of: Welcome())
+        await model.triggerAndWait(.welcomeTapped(name: "Ann"))
+        #expect(model.message == "Hello, Ann!")
     }
 
     @Test func withDependenciesReplacesValuesInUpdateAndCommands() async {
-        let provider = ViewStateProvider(of: Welcome(), withDependencies: {
+        let model = ViewModel(of: Welcome(), withDependencies: {
             $0[Greeter.self] = Greeter(greet: { "Hi \($0)" })
             $0[IDGenerator.self] = IDGenerator(next: { 42 })
         })
 
-        provider.trigger(.appeared)
-        await provider.triggerAndWait(.welcomeTapped(name: "Ann"))
+        model.trigger(.appeared)
+        await model.triggerAndWait(.welcomeTapped(name: "Ann"))
 
-        #expect(provider.visitID == 42)
-        #expect(provider.message == "Hi Ann")
+        #expect(model.visitID == 42)
+        #expect(model.message == "Hi Ann")
     }
 
-    @Test func eachProviderKeepsItsOwnDependencies() async {
-        let english = ViewStateProvider(of: Welcome(), withDependencies: {
+    @Test func eachViewModelKeepsItsOwnDependencies() async {
+        let english = ViewModel(of: Welcome(), withDependencies: {
             $0[Greeter.self] = Greeter(greet: { "Hello \($0)" })
         })
-        let spanish = ViewStateProvider(of: Welcome(), withDependencies: {
+        let spanish = ViewModel(of: Welcome(), withDependencies: {
             $0[Greeter.self] = Greeter(greet: { "Hola \($0)" })
         })
 
@@ -86,26 +86,26 @@ struct DependencyTests {
         #expect(spanish.message == "Hola Ann")
     }
 
-    @Test func testProviderUsesTheReplacedValues() async {
-        let provider = TestViewStateProvider(of: Welcome()) {
+    @Test func testViewModelUsesTheReplacedValues() async {
+        let model = TestViewModel(of: Welcome()) {
             $0[Greeter.self] = Greeter(greet: { "Hi \($0)" })
             $0[IDGenerator.self] = IDGenerator(next: { 42 })
         }
 
-        await provider.trigger(.appeared) {
+        await model.trigger(.appeared) {
             $0.visitID = 42
         }
-        await provider.trigger(.welcomeTapped(name: "Ann"))
-        await provider.receive(.welcomed("Hi Ann")) {
+        await model.trigger(.welcomeTapped(name: "Ann"))
+        await model.receive(.welcomed("Hi Ann")) {
             $0.message = "Hi Ann"
         }
-        await provider.finish()
+        await model.finish()
     }
 
-    @Test func testProviderFailsWhenADependencyWasNotReplaced() async {
-        let provider = TestViewStateProvider(of: Welcome())   // IDGenerator not replaced
+    @Test func testViewModelFailsWhenADependencyWasNotReplaced() async {
+        let model = TestViewModel(of: Welcome())   // IDGenerator not replaced
         await withKnownIssue {
-            await provider.trigger(.appeared) {
+            await model.trigger(.appeared) {
                 $0.visitID = 0   // testValue ran, not the live random ID
             }
         } matching: { issue in
@@ -113,16 +113,16 @@ struct DependencyTests {
         }
     }
 
-    @Test func testProviderFailsWhenACommandUsesADependencyThatWasNotReplaced() async {
-        let provider = TestViewStateProvider(of: Welcome())   // Greeter not replaced
+    @Test func testViewModelFailsWhenACommandUsesADependencyThatWasNotReplaced() async {
+        let model = TestViewModel(of: Welcome())   // Greeter not replaced
         await withKnownIssue {
-            await provider.trigger(.welcomeTapped(name: "Ann"))
-            await provider.receive(.welcomed("test greeting")) {   // testValue ran, not the live one
+            await model.trigger(.welcomeTapped(name: "Ann"))
+            await model.receive(.welcomed("test greeting")) {   // testValue ran, not the live one
                 $0.message = "test greeting"
             }
         } matching: { issue in
             issue.description.contains("Greeter, which the test did not replace")
         }
-        await provider.finish()
+        await model.finish()
     }
 }

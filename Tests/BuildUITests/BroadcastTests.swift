@@ -107,7 +107,7 @@ struct BroadcastTests {
 
     @Test func aScreenReactsToStoreEvents() async {
         let store = SyncStore(upload: { false })
-        let banner = TestViewStateProvider(of: SyncBanner()) { $0[SyncStore.self] = store }
+        let banner = TestViewModel(of: SyncBanner()) { $0[SyncStore.self] = store }
 
         await banner.trigger(.appeared)
         await store.sync()
@@ -126,7 +126,7 @@ struct BroadcastTests {
 
     @Test func listenIsInPlaceBeforeTriggerReturns() async {
         let store = SyncStore(upload: { true })
-        let banner = ViewStateProvider(of: SyncBanner(), withDependencies: { $0[SyncStore.self] = store })
+        let banner = ViewModel(of: SyncBanner(), withDependencies: { $0[SyncStore.self] = store })
 
         banner.trigger(.appeared)
         store.events.send(.started)   // no waiting in between: must not be lost

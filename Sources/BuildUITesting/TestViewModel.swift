@@ -7,16 +7,16 @@ import Testing
 ///
 /// ```swift
 /// @MainActor @Test func loadsANumber() async {
-///     let provider = TestViewStateProvider(of: NumberLoader(fetchNumber: { 42 }))
+///     let model = TestViewModel(of: NumberLoader(fetchNumber: { 42 }))
 ///
-///     await provider.trigger(.loadTapped) {
+///     await model.trigger(.loadTapped) {
 ///         $0.isLoading = true
 ///     }
-///     await provider.receive(.numberLoaded(42)) {
+///     await model.receive(.numberLoaded(42)) {
 ///         $0.isLoading = false
 ///         $0.number = 42
 ///     }
-///     await provider.finish()
+///     await model.finish()
 /// }
 /// ```
 ///
@@ -32,25 +32,25 @@ import Testing
 /// - `finish()` waits for running commands, then fails if any action or navigation was not
 ///   received.
 @MainActor
-public final class TestViewStateProvider<U: Updater> where U.State: Equatable {
-    private let provider: ViewStateProvider<U>
+public final class TestViewModel<U: Updater> where U.State: Equatable {
+    private let model: ViewModel<U>
     private var receivedActions: [U.Action] = []
     private var navigationActions: [U.NavigationAction] = []
     private var isClosed = false
 
     /// The current state.
     public var state: U.State {
-        provider.state
+        model.state
     }
 
-    /// Creates a test provider.
+    /// Creates a test view model.
     ///
     /// - Parameter withDependencies: Replaces the dependencies the updater uses. Every dependency
     ///   used without being replaced here fails the test, so a test never quietly reaches a live
     ///   service:
     ///
     ///   ```swift
-    ///   TestViewStateProvider(of: Quiz()) {
+    ///   TestViewModel(of: Quiz()) {
     ///       $0[QuizClient.self] = QuizClient(save: { _ in 7 })
     ///   }
     ///   ```
@@ -62,25 +62,25 @@ public final class TestViewStateProvider<U: Updater> where U.State: Equatable {
     ) {
         let updaterName = String(describing: U.self)
         let reported = OSAllocatedUnfairLock(initialState: Set<String>())
-        // Points at the line that created this test provider, where the replacement belongs.
+        // Points at the line that created this test view model, where the replacement belongs.
         // Each dependency is reported once, however often it is used.
         var dependencies = DependencyValues.testing { dependency in
             guard reported.withLock({ $0.insert(dependency).inserted }) else { return }
             Issue.record(
                 """
                 \(updaterName) used \(dependency), which the test did not replace. Replace it:
-                  TestViewStateProvider(of: …) { $0[\(dependency).self] = … }
+                  TestViewModel(of: …) { $0[\(dependency).self] = … }
                 """,
                 sourceLocation: sourceLocation
             )
         }
         changeDependencies(&dependencies)
-        provider = ViewStateProvider(of: updater, initialState: initialState, dependencies: dependencies)
-        provider.onCommandAction = { [weak self] action in
+        model = ViewModel(of: updater, initialState: initialState, dependencies: dependencies)
+        model.onCommandAction = { [weak self] action in
             guard let self, !self.isClosed else { return }   // a closed screen hears nothing
             self.receivedActions.append(action)
         }
-        provider.onNavigation = { [weak self] navigationAction in
+        model.onNavigation = { [weak self] navigationAction in
             guard let self, !self.isClosed else { return }
             self.navigationActions.append(navigationAction)
         }
@@ -158,16 +158,16 @@ public final class TestViewStateProvider<U: Updater> where U.State: Equatable {
     /// there is no screen left to update. Use it to end subscriptions before `finish()`:
     ///
     /// ```swift
-    /// await provider.trigger(.appeared)                  // starts listening to a store
-    /// await provider.receive(.quizzesChanged([]))
-    /// provider.close()                                   // the user leaves; the subscription stops
-    /// await provider.finish()
+    /// await model.trigger(.appeared)                  // starts listening to a store
+    /// await model.receive(.quizzesChanged([]))
+    /// model.close()                                   // the user leaves; the subscription stops
+    /// await model.finish()
     /// ```
     ///
     /// Actions and navigation received before closing must still be received.
     public func close() {
         isClosed = true
-        provider.cancelCommandsForClose()
+        model.cancelCommandsForClose()
     }
 
     /// Waits for running commands to finish, then checks that every action and navigation they
@@ -181,15 +181,15 @@ public final class TestViewStateProvider<U: Updater> where U.State: Equatable {
     ) async {
         let clock = ContinuousClock()
         let deadline = clock.now.advanced(by: timeout)
-        while provider.runningCommandCount > 0, clock.now < deadline {
+        while model.runningCommandCount > 0, clock.now < deadline {
             try? await Task.sleep(for: .milliseconds(1))
         }
-        if provider.runningCommandCount > 0 {
+        if model.runningCommandCount > 0 {
             Issue.record(
-                "\(provider.runningCommandCount) command(s) still running after \(timeout).",
+                "\(model.runningCommandCount) command(s) still running after \(timeout).",
                 sourceLocation: sourceLocation
             )
-            provider.cancelAllCommands()
+            model.cancelAllCommands()
         }
         if !receivedActions.isEmpty {
             Issue.record(
@@ -210,10 +210,10 @@ public final class TestViewStateProvider<U: Updater> where U.State: Equatable {
         _ expectedChange: ((inout U.State) -> Void)?,
         _ sourceLocation: SourceLocation
     ) {
-        var expected = provider.state
+        var expected = model.state
         expectedChange?(&expected)
-        provider.trigger(action)
-        let actual = provider.state
+        model.trigger(action)
+        let actual = model.state
         if actual != expected {
             Issue.record(
                 """
@@ -227,8 +227,8 @@ public final class TestViewStateProvider<U: Updater> where U.State: Equatable {
     }
 }
 
-extension TestViewStateProvider where U.State: DefaultInitializable {
-    /// Creates a test provider that starts from an empty `State()`.
+extension TestViewModel where U.State: DefaultInitializable {
+    /// Creates a test view model that starts from an empty `State()`.
     public convenience init(
         of updater: U,
         sourceLocation: SourceLocation = #_sourceLocation,

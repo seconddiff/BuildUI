@@ -83,9 +83,9 @@ struct ScopedStoreTests {
         let flow = root.presented!.router
 
         // How RouterStack builds the two screens of the sheet.
-        let nameStep = flow.withDependencies { ViewStateProvider(of: GearNameStep()) }
+        let nameStep = flow.withDependencies { ViewModel(of: GearNameStep()) }
         flow.push(.gearLimits)
-        let limitsStep = flow.withDependencies { ViewStateProvider(of: GearLimitsStep()) }
+        let limitsStep = flow.withDependencies { ViewModel(of: GearLimitsStep()) }
 
         limitsStep.trigger(.appeared)
         nameStep.trigger(.nameChanged("Trail shoes"))

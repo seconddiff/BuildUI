@@ -103,42 +103,42 @@ struct Saver: Updater {
 @MainActor
 struct CancellationTests {
     @Test func cancelInFlightKeepsOnlyTheNewestResult() async {
-        let provider = ViewStateProvider(of: Search())
-        provider.trigger(.queryChanged("a"))
-        await provider.triggerAndWait(.queryChanged("ab"))
-        #expect(provider.results == ["ab"])
+        let model = ViewModel(of: Search())
+        model.trigger(.queryChanged("a"))
+        await model.triggerAndWait(.queryChanged("ab"))
+        #expect(model.results == ["ab"])
     }
 
     @Test func withoutCancelInFlightEveryResultArrives() async {
-        let provider = ViewStateProvider(of: Search(cancelInFlight: false))
+        let model = ViewModel(of: Search(cancelInFlight: false))
         // Both searches run at the same time, so wait for both and ignore their order.
-        async let first: Void = provider.triggerAndWait(.queryChanged("a"))
-        async let second: Void = provider.triggerAndWait(.queryChanged("ab"))
+        async let first: Void = model.triggerAndWait(.queryChanged("a"))
+        async let second: Void = model.triggerAndWait(.queryChanged("ab"))
         _ = await (first, second)
-        #expect(Set(provider.results) == ["a", "ab"])
+        #expect(Set(model.results) == ["a", "ab"])
     }
 
     @Test func cancelStopsTheCommandWithThatID() async {
         let (reports, report) = AsyncStream<Bool>.makeStream()
-        let provider = ViewStateProvider(of: LongWork(report: { report.yield($0) }))
+        let model = ViewModel(of: LongWork(report: { report.yield($0) }))
 
-        provider.trigger(.startTapped)
-        provider.trigger(.stopTapped)
+        model.trigger(.startTapped)
+        model.trigger(.stopTapped)
 
         var iterator = reports.makeAsyncIterator()
         let wasCancelled = await iterator.next()
         #expect(wasCancelled == true)
-        #expect(provider.finished == false)
+        #expect(model.finished == false)
     }
 
     @Test func closingTheScreenCancelsItsCommands() async {
         let (reports, report) = AsyncStream<Bool>.makeStream()
-        var provider: ViewStateProviderOf<LongWork>? = ViewStateProvider(
+        var model: ViewModelOf<LongWork>? = ViewModel(
             of: LongWork(report: { report.yield($0) })
         )
 
-        provider?.trigger(.startTapped)
-        provider = nil   // the screen closes and its provider is freed
+        model?.trigger(.startTapped)
+        model = nil   // the screen closes and its view model is freed
 
         var iterator = reports.makeAsyncIterator()
         let wasCancelled = await iterator.next()
@@ -147,12 +147,12 @@ struct CancellationTests {
 
     @Test func keepsRunningAfterCloseFinishesWhenTheScreenCloses() async {
         let (reports, report) = AsyncStream<Bool>.makeStream()
-        var provider: ViewStateProviderOf<Saver>? = ViewStateProvider(
+        var model: ViewModelOf<Saver>? = ViewModel(
             of: Saver(report: { report.yield($0) })
         )
 
-        provider?.trigger(.saveTapped)
-        provider = nil   // the screen closes before the save is done
+        model?.trigger(.saveTapped)
+        model = nil   // the screen closes before the save is done
 
         var iterator = reports.makeAsyncIterator()
         let wasCancelled = await iterator.next()
@@ -161,10 +161,10 @@ struct CancellationTests {
 
     @Test func keepsRunningAfterCloseIgnoresACancelledCaller() async {
         let (reports, report) = AsyncStream<Bool>.makeStream()
-        let provider = ViewStateProvider(of: Saver(report: { report.yield($0) }))
+        let model = ViewModel(of: Saver(report: { report.yield($0) }))
 
-        // Like a `.task { await provider.triggerAndWait(.saveTapped) }` whose view disappears.
-        let caller = Task { await provider.triggerAndWait(.saveTapped) }
+        // Like a `.task { await model.triggerAndWait(.saveTapped) }` whose view disappears.
+        let caller = Task { await model.triggerAndWait(.saveTapped) }
         caller.cancel()
 
         var iterator = reports.makeAsyncIterator()

@@ -86,9 +86,9 @@ struct EdgeCaseTests {
 
     @Test func triggerAndWaitCancelsTheCommandWhenTheCallerIsCancelled() async {
         let (reports, report) = AsyncStream<Bool>.makeStream()
-        let provider = ViewStateProvider(of: LongWork(report: { report.yield($0) }))
+        let model = ViewModel(of: LongWork(report: { report.yield($0) }))
 
-        let caller = Task { await provider.triggerAndWait(.startTapped) }
+        let caller = Task { await model.triggerAndWait(.startTapped) }
         try? await Task.sleep(for: .milliseconds(20))
         caller.cancel()
 
@@ -98,10 +98,10 @@ struct EdgeCaseTests {
 
     @Test func cancelIDStopsACommandThatKeepsRunningAfterClose() async {
         let (reports, report) = AsyncStream<Bool>.makeStream()
-        let provider = ViewStateProvider(of: Upload(report: { report.yield($0) }))
+        let model = ViewModel(of: Upload(report: { report.yield($0) }))
 
-        provider.trigger(.uploadTapped)
-        provider.trigger(.stopTapped)
+        model.trigger(.uploadTapped)
+        model.trigger(.stopTapped)
 
         var iterator = reports.makeAsyncIterator()
         #expect(await iterator.next() == true)
@@ -187,42 +187,42 @@ struct EdgeCaseTests {
 
     // MARK: Dependencies
 
-    @Test func aBindingRunsWithTheProvidersDependencies() async {
+    @Test func aBindingRunsWithTheViewModelsDependencies() async {
         let (names, greeted) = AsyncStream<String>.makeStream()
-        let provider = ViewStateProvider(of: NameTag(), withDependencies: {
+        let model = ViewModel(of: NameTag(), withDependencies: {
             $0[Greeter.self] = Greeter(greet: { name in greeted.yield(name); return "" })
         })
 
-        provider.binding(\.name, onChange: NameTag.Action.nameChanged).wrappedValue = "Ana"
+        model.binding(\.name, onChange: NameTag.Action.nameChanged).wrappedValue = "Ana"
 
         var iterator = names.makeAsyncIterator()
         #expect(await iterator.next() == "Ana")
     }
 
-    // MARK: TestViewStateProvider
+    // MARK: TestViewModel
 
     @Test func twoTriggersThenTwoReceives() async {
-        let provider = TestViewStateProvider(of: NumberLoader(fetchNumber: {
+        let model = TestViewModel(of: NumberLoader(fetchNumber: {
             await Task.yield()
             await Task.yield()
             return 42
         }))
-        await provider.trigger(.loadTapped) { $0.isLoading = true }
-        await provider.trigger(.loadTapped)
-        await provider.receive(.numberLoaded(42)) {
+        await model.trigger(.loadTapped) { $0.isLoading = true }
+        await model.trigger(.loadTapped)
+        await model.receive(.numberLoaded(42)) {
             $0.isLoading = false
             $0.number = 42
         }
-        await provider.receive(.numberLoaded(42))
-        await provider.finish()
+        await model.receive(.numberLoaded(42))
+        await model.finish()
     }
 
     @Test func anUnreplacedDependencyIsReportedOnce() async {
         let reports = OSAllocatedUnfairLock(initialState: 0)
         await withKnownIssue {
-            let provider = TestViewStateProvider(of: GreetingInbox())
-            await provider.trigger(.greet)   // reads it three times
-            await provider.trigger(.greet)   // and three more
+            let model = TestViewModel(of: GreetingInbox())
+            await model.trigger(.greet)   // reads it three times
+            await model.trigger(.greet)   // and three more
         } matching: { issue in
             reports.withLock { $0 += 1 }
             return issue.description.contains("IDGenerator")
@@ -238,25 +238,25 @@ struct EdgeCaseTests {
     }
 
     @Test func catchesAReceiveThatNeverArrives() async {
-        let provider = TestViewStateProvider(of: NumberLoader(fetchNumber: { 42 }))
+        let model = TestViewModel(of: NumberLoader(fetchNumber: { 42 }))
         await withKnownIssue {
-            await provider.receive(.numberLoaded(42), timeout: .milliseconds(20))
+            await model.receive(.numberLoaded(42), timeout: .milliseconds(20))
         }
     }
 
     @Test func catchesTheWrongNavigation() async {
-        let provider = TestViewStateProvider(of: Quiz())
-        await provider.trigger(.saveTapped) { $0.isSaving = true }
-        await provider.receive(.saved(quizID: 7)) { $0.isSaving = false }
+        let model = TestViewModel(of: Quiz())
+        await model.trigger(.saveTapped) { $0.isSaving = true }
+        await model.receive(.saved(quizID: 7)) { $0.isSaving = false }
         withKnownIssue {
-            provider.receiveNavigation(to: .previousScreen)
+            model.receiveNavigation(to: .previousScreen)
         }
     }
 
     @Test func catchesMissingNavigation() {
-        let provider = TestViewStateProvider(of: Quiz())
+        let model = TestViewModel(of: Quiz())
         withKnownIssue {
-            provider.receiveNavigation(to: .previousScreen)
+            model.receiveNavigation(to: .previousScreen)
         }
     }
 }

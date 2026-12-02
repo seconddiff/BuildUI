@@ -23,34 +23,34 @@ struct Counter: Updater {
 }
 
 struct CounterView: View {
-    @State var provider: ViewStateProviderOf<Counter>
+    @State var model: ViewModelOf<Counter>
 
     var body: some View {
-        Text("\(provider.count)")
-        Button("+") { provider.trigger(.incrementTapped) }
+        Text("\(model.count)")
+        Button("+") { model.trigger(.incrementTapped) }
     }
 }
 
-CounterView(provider: ViewStateProvider(of: Counter()))
-CounterView(provider: ViewStateProvider(of: Counter(), initialState: .init(count: 99)))  // e.g. previews
+CounterView(model: ViewModel(of: Counter()))
+CounterView(model: ViewModel(of: Counter(), initialState: .init(count: 99)))  // e.g. previews
 ```
 
-Hold the provider in `@State`. SwiftUI rebuilds views often, such as a pushed screen whenever the
-navigation stack changes, and each rebuild creates a new provider; `@State` keeps the first one for
+Hold the view model in `@State`. SwiftUI rebuilds views often, such as a pushed screen whenever the
+navigation stack changes, and each rebuild creates a new view model; `@State` keeps the first one for
 as long as the screen is shown. With `let`, a screen loses its state when the user goes back to it.
 
 - **`Updater`**: a screen's `State`, its `Action`s, and `update(_:with:)`, the only place state changes.
-- **`Command`**: async work returned by `update(_:with:)`. `.run { trigger in … }` does the work and triggers an action with the result; it captures the dependencies it uses, `.run { [api] trigger in … }`. `.merge(…)` does several commands for one action. Give a command an ID with `.cancellable(id:cancelInFlight:)` and stop it with `.cancel(id:)`. A screen's commands are cancelled when its provider is freed, except those marked `.keepsRunningAfterClose()`, such as saving or uploading.
+- **`Command`**: async work returned by `update(_:with:)`. `.run { trigger in … }` does the work and triggers an action with the result; it captures the dependencies it uses, `.run { [api] trigger in … }`. `.merge(…)` does several commands for one action. Give a command an ID with `.cancellable(id:cancelInFlight:)` and stop it with `.cancel(id:)`. A screen's commands are cancelled when its view model is freed, except those marked `.keepsRunningAfterClose()`, such as saving or uploading.
 - **`DefaultStateEquatable`**: conform `State` to it when the screen can start empty, so `initialState` can be left out. It is `Equatable & DefaultInitializable`.
-- **`ViewStateProvider`**: holds the state, runs the updater. Views read state and `trigger` actions; async code uses `triggerAndWait`.
-- **`binding(_:onChange:)`**: a `Binding` for controls that reads state and triggers an action on change: `TextField("Name", text: provider.binding(\.name, onChange: Profile.Action.nameChanged))`.
+- **`ViewModel`**: holds the state, runs the updater. Views read state and `trigger` actions; async code uses `triggerAndWait`.
+- **`binding(_:onChange:)`**: a `Binding` for controls that reads state and triggers an action on change: `TextField("Name", text: model.binding(\.name, onChange: Profile.Action.nameChanged))`.
 
 ## Installation
 
 Add the package in Xcode (File › Add Package Dependencies…) or in `Package.swift`:
 
 ```swift
-.package(url: "https://github.com/seconddiff/BuildUI", from: "0.1.0")
+.package(url: "https://github.com/seconddiff/BuildUI", from: "0.2.0")
 ```
 
 Add `BuildUI` to your app target and `BuildUITesting` to your test target. It needs iOS 17 or
@@ -102,7 +102,7 @@ struct AppView: View {
 
     var body: some View {
         RouterStack(router) {
-            QuizView(provider: ViewStateProvider(of: Quiz()) { navigationAction in
+            QuizView(model: ViewModel(of: Quiz()) { navigationAction in
                 switch navigationAction {
                 case .showResults(let quizID): router.push(.results(quizID: quizID))
                 case .previousScreen: router.back()
@@ -111,14 +111,14 @@ struct AppView: View {
         } destination: { route, router in   // the router of the stack this screen is in
             switch route {
             case .results(let quizID):
-                ResultsView(provider: ViewStateProvider(of: Results(), initialState: .init(quizID: quizID)) { navigationAction in
+                ResultsView(model: ViewModel(of: Results(), initialState: .init(quizID: quizID)) { navigationAction in
                     switch navigationAction {
                     case .settings: router.present(.settings)
                     case .previousScreen: router.back()
                     }
                 })
             case .settings:
-                SettingsView(provider: ViewStateProvider(of: Settings()) { _ in router.back() })
+                SettingsView(model: ViewModel(of: Settings()) { _ in router.back() })
             }
         }
     }
@@ -132,7 +132,7 @@ struct AppView: View {
 | `dismiss()` | Closes the sheet or cover the router runs in. |
 | `back()` | Pops, or closes the sheet on its first screen. Map `previousScreen` to it, and a screen works the same pushed or presented. |
 
-- Views only know their own provider: `QuizView` never sees the router.
+- Views only know their own view model: `QuizView` never sees the router.
 - Navigation is plain state: `router.path` can be tested, saved, or set from a deep link with `Router(path: [...])`.
 - Screens that do not navigate leave `NavigationAction` out; `.navigate(to:)` then cannot be called.
 - Previews and tests leave `onNavigation` out, or pass a closure that records what was asked for.
@@ -166,31 +166,31 @@ struct Quiz: Updater {
     }
 }
 
-ViewStateProvider(of: Quiz())   // live values
+ViewModel(of: Quiz())   // live values
 ```
 
 Updaters run on the main actor and commands run off it, so a command captures the dependencies it
 uses, as `[quizClient]` does above. Without the capture, calling a dependency without `await`
 inside `.run`, such as `analytics.track("saved")`, does not compile.
 
-Replace a dependency for one provider, such as in a preview:
+Replace a dependency for one view model, such as in a preview:
 
 ```swift
-ViewStateProvider(of: Quiz(), withDependencies: { $0[QuizClient.self] = .previewValue })
+ViewModel(of: Quiz(), withDependencies: { $0[QuizClient.self] = .previewValue })
 ```
 
 In tests, replace every dependency the test uses. One that is used without being replaced fails
-the test, at the line that created the test provider, and its `testValue` runs instead, so a test
+the test, at the line that created the test view model, and its `testValue` runs instead, so a test
 never reaches a live service:
 
 ```swift
-let provider = TestViewStateProvider(of: Quiz()) {
+let model = TestViewModel(of: Quiz()) {
     $0[QuizClient.self] = QuizClient(save: { _ in 7 })
 }
 ```
 
-Each provider keeps the dependencies it was created with, and runs `update` and every command
-with them, so replacements never leak from one provider or test to another.
+Each view model keeps the dependencies it was created with, and runs `update` and every command
+with them, so replacements never leak from one view model or test to another.
 
 ## Subscriptions
 
@@ -205,17 +205,17 @@ case .appeared:
 
 ```swift
 InboxView(…)
-    .onLoad { provider.trigger(.appeared) }
+    .onLoad { model.trigger(.appeared) }
 ```
 
-- It stops by itself when the screen closes: commands never keep their provider alive, and a freed
-  provider cancels them.
+- It stops by itself when the screen closes: commands never keep their view model alive, and a freed
+  view model cancels them.
 - `cancelInFlight: true` makes sure starting it again replaces it instead of adding a second one.
 - The stream is created while `update` runs, so the listener is in place before `trigger` returns
   and nothing sent after the action is missed. A `for await` loop inside `.run` starts listening a
   moment later, and anything sent in between is lost.
 - For work that should only run while the screen is visible, such as location updates, start it
-  from `.task { await provider.triggerAndWait(.appeared) }` instead: it stops when a pushed screen
+  from `.task { await model.triggerAndWait(.appeared) }` instead: it stops when a pushed screen
   covers this one, and starts again when it comes back.
 - A stream that several screens listen to must give every listener every element. A plain
   `AsyncStream` does not: its listeners split the elements between them. Make a new stream per
@@ -315,9 +315,9 @@ router.present(.gearName, withDependencies: {
 
 `RouterStack` builds each screen with its router's dependencies, so nothing else is needed.
 
-Only screens the router builds get them. Create a screen's providers where the router builds it,
+Only screens the router builds get them. Create a screen's view models where the router builds it,
 in `RouterStack`'s `root` or `destination`, and show other screens of the flow with the router.
-A provider created later inside a view's `body`, such as for a local `.sheet(isPresented:)`, gets
+A view model created later inside a view's `body`, such as for a local `.sheet(isPresented:)`, gets
 the app's values instead: a different store.
 
 ## Previews
@@ -335,11 +335,11 @@ struct QuizClient: DependencyKey {
 }
 
 #Preview {
-    QuizView(provider: ViewStateProvider(of: Quiz()))
+    QuizView(model: ViewModel(of: Quiz()))
 }
 
 #Preview("Saving") {   // one particular state
-    QuizView(provider: ViewStateProvider(of: Quiz(), initialState: .init(isSaving: true)))
+    QuizView(model: ViewModel(of: Quiz(), initialState: .init(isSaving: true)))
 }
 
 #Preview("Whole app") {   // every screen the router creates uses preview values too
@@ -352,7 +352,7 @@ Previews never reach live services. `withDependencies:` still replaces a value f
 ## Testing
 
 Add the `BuildUITesting` library to your test target, and test an updater step by step with
-`TestViewStateProvider`. Each step describes how the state should change; anything the test did
+`TestViewModel`. Each step describes how the state should change; anything the test did
 not describe fails it.
 
 ```swift
@@ -360,18 +360,18 @@ import Testing
 import BuildUITesting
 
 @MainActor @Test func savingShowsResults() async {
-    let provider = TestViewStateProvider(of: Quiz()) {
+    let model = TestViewModel(of: Quiz()) {
         $0[QuizClient.self] = QuizClient(save: { _ in 7 })
     }
 
-    await provider.trigger(.saveTapped) {        // like a tap in the view
+    await model.trigger(.saveTapped) {        // like a tap in the view
         $0.isSaving = true
     }
-    await provider.receive(.saved(quizID: 7)) {  // the action the command triggered
+    await model.receive(.saved(quizID: 7)) {  // the action the command triggered
         $0.isSaving = false
     }
-    provider.receiveNavigation(to: .showResults(quizID: 7))
-    await provider.finish()                      // fails if anything was left unchecked
+    model.receiveNavigation(to: .showResults(quizID: 7))
+    await model.finish()                      // fails if anything was left unchecked
 }
 ```
 
@@ -382,10 +382,10 @@ A screen that subscribes to something never finishes by itself. Close it first, 
 leaving would: subscriptions stop, and commands marked `keepsRunningAfterClose()` run to the end:
 
 ```swift
-await provider.trigger(.appeared)
-await provider.receive(.quizzesChanged([]))
-provider.close()
-await provider.finish()
+await model.trigger(.appeared)
+await model.receive(.quizzesChanged([]))
+model.close()
+await model.finish()
 ```
 
 A failing step points at its line in the test:
