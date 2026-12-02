@@ -2,7 +2,7 @@ import Testing
 import BuildUI
 
 struct Counter: Updater {
-    struct State: Equatable {
+    struct State: DefaultStateEquatable {
         var count = 0
     }
 
@@ -25,7 +25,7 @@ struct Counter: Updater {
 
 /// A screen that loads a number from somewhere slow, such as an API.
 struct NumberLoader: Updater {
-    struct State: Equatable {
+    struct State: DefaultStateEquatable {
         var isLoading = false
         var number: Int?
     }
@@ -57,12 +57,12 @@ struct NumberLoader: Updater {
 @MainActor
 struct ViewStateProviderTests {
     @Test func startsWithInitialState() {
-        let provider = ViewStateProvider(initialState: Counter.State(count: 5), updater: Counter())
+        let provider = ViewStateProvider(of: Counter(), initialState: .init(count: 5))
         #expect(provider.count == 5)
     }
 
     @Test func triggerRunsTheUpdater() {
-        let provider = ViewStateProvider(initialState: Counter.State(), updater: Counter())
+        let provider = ViewStateProvider(of: Counter())
         provider.trigger(.incrementTapped)
         provider.trigger(.incrementTapped)
         provider.trigger(.decrementTapped)
@@ -70,21 +70,26 @@ struct ViewStateProviderTests {
     }
 
     @Test func stateChangesStraightAwayBeforeTheCommandFinishes() {
-        let provider = ViewStateProvider(
-            initialState: NumberLoader.State(),
-            updater: NumberLoader(fetchNumber: { 42 })
-        )
+        let provider = ViewStateProvider(of: NumberLoader(fetchNumber: { 42 }))
         provider.trigger(.loadTapped)
         #expect(provider.isLoading)
         #expect(provider.number == nil)
     }
 
     @Test func commandTriggersItsResultBack() async {
-        let provider = ViewStateProvider(
-            initialState: NumberLoader.State(),
-            updater: NumberLoader(fetchNumber: { 42 })
-        )
+        let provider = ViewStateProvider(of: NumberLoader(fetchNumber: { 42 }))
         await provider.triggerAndWait(.loadTapped)
         #expect(provider.state == NumberLoader.State(isLoading: false, number: 42))
+    }
+
+    @Test func viewStateProviderOfIsTheSameType() {
+        let provider: ViewStateProviderOf<Counter> = ViewStateProvider(of: Counter())
+        provider.trigger(.incrementTapped)
+        #expect(provider.count == 1)
+    }
+
+    @Test func defaultInitializableStateStartsFromInit() {
+        let provider = ViewStateProvider(of: Counter())
+        #expect(provider.state == Counter.State())
     }
 }

@@ -4,7 +4,7 @@ A small, unidirectional architecture for SwiftUI, inspired by The Composable Arc
 
 ```swift
 struct Counter: Updater {
-    struct State: Equatable { var count = 0 }
+    struct State: DefaultStateEquatable { var count = 0 }
     enum Action { case incrementTapped, decrementTapped }
 
     func update(_ state: inout State, with action: Action) -> Command<Action> {
@@ -20,15 +20,19 @@ struct Counter: Updater {
 }
 
 struct CounterView: View {
-    @State var provider = ViewStateProvider(initialState: Counter.State(), updater: Counter())
+    @State var provider: ViewStateProviderOf<Counter>
 
     var body: some View {
         Text("\(provider.count)")
         Button("+") { provider.trigger(.incrementTapped) }
     }
 }
+
+CounterView(provider: ViewStateProvider(of: Counter()))
+CounterView(provider: ViewStateProvider(of: Counter(), initialState: .init(count: 99)))  // e.g. previews
 ```
 
 - **`Updater`**: a screen's `State`, its `Action`s, and `update(_:with:)`, the only place state changes.
 - **`Command`**: async work returned by `update(_:with:)`. `.run { trigger in … }` does the work and triggers an action with the result.
+- **`DefaultStateEquatable`**: conform `State` to it when the screen can start empty, so `initialState` can be left out. It is `Equatable & DefaultInitializable`.
 - **`ViewStateProvider`**: holds the state, runs the updater. Views read state and `trigger` actions; async code uses `triggerAndWait`.
