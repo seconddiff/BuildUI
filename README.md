@@ -330,6 +330,25 @@ in `RouterStack`'s `root` or `destination`, and show other screens of the flow w
 A view model created later inside a view's `body`, such as for a local `.sheet(isPresented:)`, gets
 the app's values instead: a different store.
 
+## Architecture
+
+An app built with BuildUI has three layers, and each depends only on the one below it:
+
+| Layer | Holds |
+|---|---|
+| UI | Views and their updaters |
+| Domain | Models, stores and business rules |
+| Data | API clients, the server's types (DTOs), mappers, and a `Server` that sends requests |
+
+Updaters and stores only ever see the app's own models. An API client is a dependency like any
+other: its live value calls the server and maps the answer, its test and preview values return
+models directly. So tests and previews never touch the network.
+
+The [agent guide](AGENT_GUIDE.md) has the rules and templates (sections 3 and 7). The example app
+does it all: a [`Networking`](https://github.com/seconddiff/BuildUIExample/tree/main/Modules/Networking) package with `Server`, the quiz data layer in
+[`QuizKitImplementation`](https://github.com/seconddiff/BuildUIExample/tree/main/Modules/QuizKitImplementation/Sources/QuizKitImplementation/Data), and a
+[`PretendBackend`](https://github.com/seconddiff/BuildUIExample/tree/main/Modules/PretendBackend) that answers in JSON until there is a real server.
+
 ## Modularization
 
 A large app can be split into modules, one per feature, so features build and run on their own,

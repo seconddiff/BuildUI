@@ -495,8 +495,13 @@ app:
 | **Mapper** (`NoteMapper`) | Turns DTOs into domain models and back; throws when the data makes no sense | sends requests |
 | **`Server`** | Builds requests for the app's backend, sends them, checks status codes, decodes JSON | knows any domain model |
 
-The example app's [`QuizKitImplementation/Data`](https://github.com/seconddiff/BuildUIExample/tree/main/Modules/QuizKitImplementation/Sources/QuizKitImplementation/Data)
-does all of this, with tests.
+The example app does all of this, with tests: `Server` in its
+[`Networking`](https://github.com/seconddiff/BuildUIExample/tree/main/Modules/Networking) package, and the quiz API client, DTOs and mapper in
+[`QuizKitImplementation/Data`](https://github.com/seconddiff/BuildUIExample/tree/main/Modules/QuizKitImplementation/Sources/QuizKitImplementation/Data).
+
+No server yet? Write the whole data layer anyway, and give `Server` a `send` that answers in JSON,
+from a separate package such as the example's [`PretendBackend`](https://github.com/seconddiff/BuildUIExample/tree/main/Modules/PretendBackend). It shares
+no types with the app, so when the real server arrives, only `send` and that package go.
 
 Name API clients after the data (`NotesAPI.fetchNotes`), never after endpoints
 (`getNotesV2List`). A DTO belongs to one source: a second server gets its own DTOs.
