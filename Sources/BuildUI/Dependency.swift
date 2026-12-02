@@ -37,10 +37,39 @@ import Foundation
 ///     return .run { [audioClient] _ in await audioClient.play(url) }
 ///         .cancellable(id: "audio", cancelInFlight: true)
 /// ```
-public protocol DependencyKey: Sendable {
+public protocol DependencyKey: DependencyInterface {
     /// The value the app uses.
     static var liveValue: Self { get }
+}
 
+/// A dependency declared in one module and implemented in another.
+///
+/// A feature's contracts module declares the dependency with only its test and preview values, so
+/// it needs nothing but BuildUI. The module that implements it adds the live value, by conforming to
+/// `DependencyKey`:
+///
+/// ```swift
+/// // Gear (contracts module)
+/// public struct GearClient: DependencyInterface {
+///     public var fetchGear: @Sendable () async throws -> [Gear]
+///
+///     public init(fetchGear: @escaping @Sendable () async throws -> [Gear]) {
+///         self.fetchGear = fetchGear
+///     }
+///
+///     public static let testValue = GearClient(fetchGear: { [] })
+/// }
+///
+/// // GearImplementation
+/// extension GearClient: DependencyKey {
+///     public static let liveValue = GearClient(fetchGear: { try await GearAPI().fetchAll() })
+/// }
+/// ```
+///
+/// Any module can then read it with `@Dependency(GearClient.self)`, importing only `Gear`. The app
+/// gets the live value as long as it links `GearImplementation`; reading it in an app that does not
+/// stops the app with a message saying what is missing, rather than quietly using `testValue`.
+public protocol DependencyInterface: Sendable {
     /// A value that does nothing real, such as returning a fixed result.
     ///
     /// Tests replace the dependencies they use. When a test forgets one, it fails, and this value
@@ -59,7 +88,7 @@ public protocol DependencyKey: Sendable {
     static var previewValue: Self { get }
 }
 
-extension DependencyKey {
+extension DependencyInterface {
     public static var previewValue: Self { testValue }
 }
 
@@ -90,7 +119,7 @@ extension DependencyKey {
 /// The value comes from the view model running the updater: `liveValue` in the app, `previewValue`
 /// in Xcode Previews, or whatever a test or `withDependencies` put in its place.
 @propertyWrapper
-public struct Dependency<Value: DependencyKey>: Sendable {
+public struct Dependency<Value: DependencyInterface>: Sendable {
     public init(_ key: Value.Type) {}
 
     public var wrappedValue: Value {
@@ -150,14 +179,14 @@ public struct DependencyValues: Sendable {
     /// The value of a dependency: the replacement if there is one, otherwise the value for where
     /// the code runs: `liveValue` in the app, `previewValue` in Xcode Previews, and in a test,
     /// `testValue` after failing the test.
-    public subscript<Key: DependencyKey>(key: Key.Type) -> Key {
+    public subscript<Key: DependencyInterface>(key: Key.Type) -> Key {
         get {
             if let value = overrides[ObjectIdentifier(key)] as? Key {
                 return value
             }
             switch context {
             case .live:
-                return Key.liveValue
+                return Self.liveValue(of: Key.self)
             case .preview:
                 return Key.previewValue
             case .test(let reportMissingOverride):
@@ -168,5 +197,19 @@ public struct DependencyValues: Sendable {
         set {
             overrides[ObjectIdentifier(key)] = newValue
         }
+    }
+
+    /// The live value of a dependency, which may be declared in a module that has none, and
+    /// conformed to `DependencyKey` in another.
+    private static func liveValue<Key: DependencyInterface>(of key: Key.Type) -> Key {
+        guard let liveKey = key as? any DependencyKey.Type, let value = liveKey.liveValue as? Key else {
+            let name = name(of: key)
+            fatalError("""
+                \(name) has no live value. In the module that implements it, add \
+                `extension \(name): DependencyKey { static let liveValue = … }`, \
+                and link that module into the app.
+                """)
+        }
+        return value
     }
 }

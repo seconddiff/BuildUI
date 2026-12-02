@@ -5,6 +5,10 @@ A small, unidirectional architecture for SwiftUI, inspired by The Composable Arc
 See it in a real app: [BuildUIExample](https://github.com/seconddiff/BuildUIExample), a small quiz
 app that uses every piece below, with unit and UI tests.
 
+Building with an AI agent? Point it at [AGENT_GUIDE.md](AGENT_GUIDE.md): the rules, templates and
+checklist for building with BuildUI, written for agents. For example, add this line to your app's
+`AGENTS.md` or `CLAUDE.md`: "Follow https://github.com/seconddiff/BuildUI/blob/main/AGENT_GUIDE.md".
+
 ```swift
 struct Counter: Updater {
     struct State: DefaultStateEquatable { var count = 0 }
@@ -50,7 +54,7 @@ as long as the screen is shown. With `let`, a screen loses its state when the us
 Add the package in Xcode (File › Add Package Dependencies…) or in `Package.swift`:
 
 ```swift
-.package(url: "https://github.com/seconddiff/BuildUI", from: "0.2.0")
+.package(url: "https://github.com/seconddiff/BuildUI", from: "0.3.0")
 ```
 
 Add `BuildUI` to your app target and `BuildUITesting` to your test target. It needs iOS 17 or
@@ -319,6 +323,193 @@ Only screens the router builds get them. Create a screen's view models where the
 in `RouterStack`'s `root` or `destination`, and show other screens of the flow with the router.
 A view model created later inside a view's `body`, such as for a local `.sheet(isPresented:)`, gets
 the app's values instead: a different store.
+
+## Modularization
+
+A large app can be split into modules, one per feature, so features build and run on their own,
+and cannot reach into each other. Each feature has two modules:
+
+- **Contracts**, such as `Gear`: what other modules may know about the feature. Its routes, and
+  any dependency other features use. It imports BuildUI at most: only routes and exits, nothing.
+- **Implementation**, such as `GearImplementation`: its screens, stores and live values. Only the
+  app imports it.
+
+```
+Gear/                    GearRoute, GearExit, GearClient (DependencyInterface)
+GearImplementation/      GearFeature (the entry point), screens, GearClient's liveValue
+App/                     AppRoute, AppView: the only code that knows every feature
+```
+
+### Entry points
+
+The contracts declare where the feature can be opened, and where it can lead outside itself:
+
+```swift
+// Gear
+public enum GearRoute: Hashable, Sendable {
+    case list
+    case details(gearID: Int)          // routes carry IDs, never dependencies
+}
+public enum GearExit: Sendable {
+    case userProfile(userID: Int)
+}
+```
+
+The implementation conforms to `Feature`: it builds the screen for each route, and navigates with a
+`FeatureRouter`, which only knows the feature's own routes:
+
+```swift
+// GearImplementation
+public struct GearFeature: Feature {
+    public init() {}
+
+    public func view(for route: GearRoute, router: FeatureRouter<GearRoute, GearExit>) -> some View {
+        switch route {
+        case .list:
+            GearListView(model: ViewModel(of: GearList()) { navigationAction in
+                switch navigationAction {
+                case .details(let id): router.push(.details(gearID: id))      // inside the feature
+                case .owner(let id): router.exit(.userProfile(userID: id))    // the app decides
+                }
+            })
+        case .details(let id):
+            GearDetailsView(…)
+        }
+    }
+}
+```
+
+The app wraps each feature's routes in its own, and shows each feature with `router.scope`. A
+pushed `.details(gearID: 7)` lands in the app's path as `.gear(.details(gearID: 7))`, so every
+feature shares one navigation stack:
+
+```swift
+enum AppRoute: Hashable {
+    case gear(GearRoute)
+    case profile(ProfileRoute)
+}
+
+RouterStack(router) {
+    screen(for: .gear(.list), router: router)
+} destination: { route, router in
+    screen(for: route, router: router)
+}
+
+@ViewBuilder
+func screen(for route: AppRoute, router: Router<AppRoute>) -> some View {
+    switch route {
+    case .gear(let route):
+        GearFeature().view(for: route, router: router.scope(AppRoute.gear) { exit in
+            switch exit {
+            case .userProfile(let id): router.push(.profile(.details(userID: id)))
+            }
+        })
+    case .profile(let route):
+        ProfileFeature().view(for: route, router: router.scope(AppRoute.profile))   // no exits
+    }
+}
+```
+
+`FeatureRouter` has `push`, `present` (with scoped dependencies), `pop`, `dismiss`, `back` and
+`exit`. A feature whose flow needs a scoped store offers a function for it, as
+`CreateQuizFeature.newDraft` does in the example app:
+`router.present(.createQuiz(.details), withDependencies: CreateQuizFeature.newDraft)`.
+
+### Dependencies across modules
+
+A dependency other features use is declared in the contracts as a `DependencyInterface`: test and
+preview values only. The implementation adds the live value:
+
+```swift
+// Gear
+public struct GearClient: DependencyInterface {
+    public var gearCount: @Sendable (_ userID: Int) async throws -> Int
+    public init(gearCount: …) { … }
+    public static let testValue = GearClient(gearCount: { _ in 0 })
+}
+
+// GearImplementation
+extension GearClient: DependencyKey {
+    public static let liveValue = GearClient(gearCount: { try await GearAPI().count(for: $0) })
+}
+
+// ProfileImplementation imports only Gear
+@Dependency(GearClient.self) var gearClient
+```
+
+The app gets the live value because it links `GearImplementation`. If no linked module provides
+one, the app stops the first time it is read, saying what is missing, rather than quietly using
+`testValue`. Tests and previews never need the implementation.
+
+### Running one feature
+
+`FeatureStack` runs a feature on its own, in a preview or in a small sandbox app that links only
+that feature's modules. Its exits go to `onExit`, and `withDependencies:` fills in dependencies
+whose implementation is not linked:
+
+```swift
+#Preview {
+    FeatureStack(GearFeature(), root: .list) { exit in
+        print("Gear wants to leave:", exit)
+    } withDependencies: {
+        $0[ProfileClient.self] = .previewValue
+    }
+}
+```
+
+### Package layout
+
+Make every module its own local Swift package, compiled like the app, so each can be opened,
+built and tested on its own, and a package's dependencies say exactly which modules it may
+import. See the example app's [`Modules/`](https://github.com/seconddiff/BuildUIExample/tree/main/Modules):
+
+```
+Modules/
+  Gear/Package.swift                  contracts; depends on nothing, or BuildUI
+  GearImplementation/Package.swift    depends on ../Gear, BuildUI; has the tests
+  ProfileImplementation/Package.swift depends on ../Profile and ../Gear: Gear's contracts only
+```
+
+```swift
+let settings: [SwiftSetting] = [
+    .defaultIsolation(MainActor.self),   // like a new Xcode 26 app
+    .enableUpcomingFeature("NonisolatedNonsendingByDefault"),
+    .enableUpcomingFeature("InferIsolatedConformances"),
+]
+
+// Modules/GearImplementation/Package.swift
+let package = Package(
+    name: "GearImplementation",
+    platforms: [.iOS(.v17)],
+    products: [.library(name: "GearImplementation", targets: ["GearImplementation"])],
+    dependencies: [
+        .package(url: "https://github.com/seconddiff/BuildUI", from: "0.3.0"),
+        .package(path: "../Gear"),
+    ],
+    targets: [
+        .target(
+            name: "GearImplementation",
+            dependencies: [.product(name: "BuildUI", package: "BuildUI"), .product(name: "Gear", package: "Gear")],
+            swiftSettings: settings
+        ),
+        .testTarget(
+            name: "GearImplementationTests",
+            dependencies: ["GearImplementation", .product(name: "BuildUITesting", package: "BuildUI")],
+            swiftSettings: settings
+        ),
+    ]
+)
+```
+
+Rules that keep modules apart:
+
+- A module imports other features' contracts, never their implementations. Only the app imports
+  implementations.
+- Routes and exits carry IDs and display data, never dependencies or closures.
+- Contracts hold only what another module uses. Everything else stays `internal` in the
+  implementation, which makes only its `Feature` and live values `public`.
+- Shared domain code, such as models and stores every feature reads, goes in its own module, with
+  stores as `DependencyInterface`s.
 
 ## Previews
 
