@@ -3,9 +3,9 @@
 How every line of Swift looks in a BuildUI app: naming, formatting, types, optionals, errors,
 concurrency, tests. Follow it for every Swift file you create or change.
 
-- [AGENT_GUIDE.md](AGENT_GUIDE.md) says how to *build* with BuildUI: updaters, commands,
-  navigation, modules. This file says how the *code* looks. When the two seem to disagree, the
-  guide wins: its rules keep the app correct.
+- [AGENT_GUIDE.md](AGENT_GUIDE.md), with its topic files in [agent-guide/](agent-guide), says how
+  to *build* with BuildUI: updaters, commands, navigation, modules. This file says how the *code*
+  looks. When the two seem to disagree, the guide wins: its rules keep the app correct.
 - Built on Apple's [Swift API Design Guidelines](https://www.swift.org/documentation/api-design-guidelines/).
 - BuildUI and its [example app](https://github.com/seconddiff/BuildUIExample) follow every rule
   here: when unsure, look at how they do it.
@@ -245,7 +245,8 @@ concurrency, tests. Follow it for every Swift file you create or change.
 - **The default is `internal`.** Make something `private` when only its own type uses it.
 - **`private`, not `fileprivate`**, unless another type in the file needs it.
 - **`public` only across module boundaries**, and only what another module uses: in a feature's
-  implementation module, its `Feature` and its live values. See AGENT_GUIDE section 11.
+  implementation module, its `Feature` and its live values. See
+  [agent-guide/modules.md](agent-guide/modules.md).
 - **Expose read-only state as `public private(set) var`**, never a public setter for state only
   the type should change.
 - **The access level comes first**, after attributes: `@MainActor public static let …`,
@@ -302,7 +303,8 @@ concurrency, tests. Follow it for every Swift file you create or change.
 ## 13. Concurrency
 
 - **Swift 6 language mode, strict concurrency.** Apps are main-actor by default, as new Xcode 26
-  projects are; libraries and packages use the same settings (AGENT_GUIDE section 11.1).
+  projects are; libraries and packages use the same settings
+  ([agent-guide/modules.md](agent-guide/modules.md#layout)).
 - **Data that crosses actors is `Sendable`**: models, dependency clients, events.
 - **No `DispatchQueue` and no completion handlers** in new code: `async`/`await`.
 - **No `Task { }` to fire off work from views or updaters.** Async work is a `Command`, so it is

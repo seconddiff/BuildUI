@@ -5,10 +5,12 @@ A small, unidirectional architecture for SwiftUI, inspired by The Composable Arc
 See it in a real app: [BuildUIExample](https://github.com/seconddiff/BuildUIExample), a small quiz
 app that uses every piece below, with unit and UI tests.
 
-Building with an AI agent? Point it at [AGENT_GUIDE.md](AGENT_GUIDE.md), the rules, templates and
-checklist for building with BuildUI, and [CODING_STANDARDS.md](CODING_STANDARDS.md), how the Swift
-code itself looks. Both are written for agents and people alike. For example, add these lines to
-your app's `AGENTS.md` or `CLAUDE.md`:
+Building with an AI agent? Point it at [AGENT_GUIDE.md](AGENT_GUIDE.md), the rules, architecture
+and checklist for building with BuildUI, and [CODING_STANDARDS.md](CODING_STANDARDS.md), how the
+Swift code itself looks. The guide is short on purpose: the agent reads it before every task, and
+it says which topic files in [agent-guide/](agent-guide) to read for the task at hand. Both are
+written for agents and people alike. For example, add these lines to your app's `AGENTS.md` or
+`CLAUDE.md`:
 
 ```
 Follow https://github.com/seconddiff/BuildUI/blob/main/AGENT_GUIDE.md
@@ -344,8 +346,9 @@ Updaters and stores only ever see the app's own models. An API client is a depen
 other: its live value calls the server and maps the answer, its test and preview values return
 models directly. So tests and previews never touch the network.
 
-The [agent guide](AGENT_GUIDE.md) has the rules and templates (sections 3 and 7). The example app
-does it all: a [`Networking`](https://github.com/seconddiff/BuildUIExample/tree/main/Modules/Networking) package with `Server`, the quiz data layer in
+The [agent guide](AGENT_GUIDE.md) has the rules, and
+[agent-guide/data-layer.md](agent-guide/data-layer.md) the templates. The example app does it all: a
+[`Networking`](https://github.com/seconddiff/BuildUIExample/tree/main/Modules/Networking) package with `Server`, the quiz data layer in
 [`QuizKitImplementation`](https://github.com/seconddiff/BuildUIExample/tree/main/Modules/QuizKitImplementation/Sources/QuizKitImplementation/Data), and a
 [`PretendBackend`](https://github.com/seconddiff/BuildUIExample/tree/main/Modules/PretendBackend) that answers in JSON until there is a real server.
 
