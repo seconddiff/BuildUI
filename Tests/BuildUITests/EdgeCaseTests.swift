@@ -1,4 +1,5 @@
 import os
+import SwiftUI
 import Testing
 import BuildUI
 import BuildUITesting
@@ -116,6 +117,23 @@ struct EdgeCaseTests {
         oldSheet.dismiss()   // e.g. a tap during the closing animation
 
         #expect(root.presented?.route == .results(quizID: 7))
+    }
+
+    @Test func routerStackBuildsItsRootWithTheRoutersDependencies() {
+        let root = Router<GearRoute>()
+        let scoped = GearDraftStore()
+        root.present(.gearName, withDependencies: { $0[GearDraftStore.self] = scoped })
+        let flow = root.presented!.router
+
+        var seen: GearDraftStore?
+        _ = RouterStack(flow) {
+            let _ = { seen = Dependency(GearDraftStore.self).wrappedValue }()
+            Text("Name")
+        } destination: { _, _ in
+            Text("Next")
+        }
+
+        #expect(seen === scoped)
     }
 
     // MARK: Stores

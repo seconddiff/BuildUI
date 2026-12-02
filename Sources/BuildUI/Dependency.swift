@@ -150,7 +150,7 @@ public struct DependencyValues: Sendable {
             case .preview:
                 return Key.previewValue
             case .test(let reportMissingOverride):
-                reportMissingOverride(String(describing: Key.self))
+                reportMissingOverride(String(reflecting: Key.self))   // the full name: Feature.Client
                 return Key.testValue
             }
         }

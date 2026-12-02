@@ -46,8 +46,8 @@ Screens never know about each other. An updater says *where it wants to go* with
 ```swift
 struct Quiz: Updater {
     struct State: DefaultStateEquatable { var isSaving = false }
-    enum Action { case saveTapped, saved(quizID: Int), closeTapped }
-    enum NavigationAction { case showResults(quizID: Int), previousScreen }
+    enum Action: Equatable { case saveTapped, saved(quizID: Int), closeTapped }
+    enum NavigationAction: Equatable { case showResults(quizID: Int), previousScreen }
 
     func update(_ state: inout State, with action: Action) -> Command<Self> {
         switch action {

@@ -66,25 +66,27 @@ public struct RouterStack<Route: Hashable, Root: View, Destination: View>: View 
         #endif
     }
 
-    /// The router's presentation, if it has this style. Swiping a sheet away sets it to `nil`.
+    /// The router's presentation, if it has this style. Swiping a sheet away sets it to `nil`,
+    /// which only closes the presentation that was showing: if the app has already replaced it
+    /// with another one, that one stays.
     private func presentation(_ style: Router<Route>.PresentationStyle) -> Binding<Router<Route>.Presentation?> {
-        Binding(
+        let showing = router.presented?.style == style ? router.presented?.id : nil
+        return Binding(
             get: { router.presented?.style == style ? router.presented : nil },
-            set: { if $0 == nil, router.presented?.style == style { router.presented = nil } }
+            set: { if $0 == nil, let showing, router.presented?.id == showing { router.presented = nil } }
         )
     }
 
     /// A new stack for a presented route, run by its own router. Presented stacks can present
     /// again, so this type contains itself; `AnyView` breaks that loop for the compiler.
+    /// The new stack builds its screens with `presented.router`'s dependencies by itself.
     private func presentedStack(_ presented: Router<Route>.Presentation) -> AnyView {
-        presented.router.withDependencies {
-            AnyView(
-                RouterStack<Route, Destination, Destination>(presented.router) {
-                    destination(presented.route, presented.router)
-                } destination: { route, router in
-                    destination(route, router)
-                }
-            )
-        }
+        AnyView(
+            RouterStack<Route, Destination, Destination>(presented.router) {
+                destination(presented.route, presented.router)
+            } destination: { route, router in
+                destination(route, router)
+            }
+        )
     }
 }

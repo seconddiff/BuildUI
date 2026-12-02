@@ -27,6 +27,10 @@
 ///     }
 /// }
 /// ```
+///
+/// Updaters run on the main actor, where SwiftUI runs, so they compile the same in apps whose
+/// code is on the main actor by default.
+@MainActor
 public protocol Updater {
     /// Everything the view needs to render.
     associatedtype State
