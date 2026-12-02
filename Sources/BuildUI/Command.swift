@@ -68,6 +68,30 @@ public struct Command<U: Updater> {
         Self(work: .run(operation))
     }
 
+    /// Triggers an action for every element of `stream`, such as a store's `Shared` values or
+    /// `Broadcast` events, for as long as the command runs.
+    ///
+    /// ```swift
+    /// case .appeared:
+    ///     return .listen(to: syncStore.events.values(), onEach: Action.syncEventReceived)
+    ///         .cancellable(id: "sync", cancelInFlight: true)
+    /// ```
+    ///
+    /// `stream` is created right here, while `update(_:with:)` runs, so the listener is in place
+    /// before `trigger(_:)` returns: nothing sent after the action can be missed. Calling
+    /// `values()` inside `.run` instead starts listening a moment later, on another task, and an
+    /// event sent in between is lost.
+    public static func listen<Element: Sendable>(
+        to stream: AsyncStream<Element>,
+        onEach action: @escaping @Sendable (Element) -> U.Action
+    ) -> Self {
+        .run { trigger in
+            for await element in stream {
+                await trigger(action(element))
+            }
+        }
+    }
+
     /// Cancels every running command that was given `id`.
     public static func cancel(id: some Hashable) -> Self {
         Self(work: .cancel(id: AnyHashable(id)))

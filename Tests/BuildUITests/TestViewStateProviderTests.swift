@@ -95,4 +95,43 @@ struct TestViewStateProviderTests {
             await provider.finish(timeout: .milliseconds(50))
         }
     }
+
+    // MARK: close()
+
+    @Test func closeStopsASubscriptionSoTheTestCanFinish() async {
+        let (messages, send) = AsyncStream<String>.makeStream()
+        let provider = TestViewStateProvider(of: Inbox()) {
+            $0[MessageClient.self] = MessageClient(messages: { messages })
+        }
+
+        await provider.trigger(.appeared)
+        send.yield("Hi")
+        await provider.receive(.messageReceived("Hi")) { $0.messages = ["Hi"] }
+
+        provider.close()
+        send.yield("Too late")   // nobody is listening any more
+        await provider.finish()
+    }
+
+    @Test func closeLetsKeepsRunningAfterCloseCommandsFinish() async {
+        let (reports, report) = AsyncStream<Bool>.makeStream()
+        let provider = TestViewStateProvider(of: Saver(report: { report.yield($0) }))
+
+        await provider.trigger(.saveTapped)
+        provider.close()   // the user leaves while saving
+        await provider.finish()
+
+        var iterator = reports.makeAsyncIterator()
+        #expect(await iterator.next() == false)   // the save finished, it was not cancelled
+    }
+
+    @Test func withoutCloseASubscriptionStillFailsFinish() async {
+        let provider = TestViewStateProvider(of: Inbox()) {
+            $0[MessageClient.self] = MessageClient(messages: { AsyncStream { _ in } })
+        }
+        await provider.trigger(.appeared)
+        await withKnownIssue {
+            await provider.finish(timeout: .milliseconds(50))
+        }
+    }
 }

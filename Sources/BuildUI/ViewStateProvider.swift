@@ -189,6 +189,15 @@ public final class ViewStateProvider<U: Updater> {
         runningCommands.count
     }
 
+    /// Does what closing the screen does: cancels running commands, except those marked
+    /// `keepsRunningAfterClose()`. Used by `TestViewStateProvider.close()`.
+    package func cancelCommandsForClose() {
+        for (runID, command) in runningCommands where !command.keepsRunningAfterClose {
+            command.task.cancel()
+            runningCommands[runID] = nil
+        }
+    }
+
     /// Cancels every running command. Used by `TestViewStateProvider`.
     package func cancelAllCommands() {
         for command in runningCommands.values {

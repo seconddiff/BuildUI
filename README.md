@@ -167,6 +167,125 @@ let provider = TestViewStateProvider(of: Quiz()) {
 Each provider keeps the dependencies it was created with, and runs `update` and every command
 with them, so replacements never leak from one provider or test to another.
 
+## Subscriptions
+
+Listening to something for as long as a screen is open, such as a chat connection or a store's
+changes, is a `.listen` command. Start it once, with `.onLoad`:
+
+```swift
+case .appeared:
+    return .listen(to: messageClient.messages(), onEach: Action.messageReceived)
+        .cancellable(id: "messages", cancelInFlight: true)
+```
+
+```swift
+InboxView(…)
+    .onLoad { provider.trigger(.appeared) }
+```
+
+- It stops by itself when the screen closes: commands never keep their provider alive, and a freed
+  provider cancels them.
+- `cancelInFlight: true` makes sure starting it again replaces it instead of adding a second one.
+- The stream is created while `update` runs, so the listener is in place before `trigger` returns
+  and nothing sent after the action is missed. A `for await` loop inside `.run` starts listening a
+  moment later, and anything sent in between is lost.
+- For work that should only run while the screen is visible, such as location updates, start it
+  from `.task { await provider.triggerAndWait(.appeared) }` instead: it stops when a pushed screen
+  covers this one, and starts again when it comes back.
+- A stream that several screens listen to must give every listener every element. A plain
+  `AsyncStream` does not: its listeners split the elements between them. Make a new stream per
+  call, as `messages()` does here, or share one with `share()` from swift-async-algorithms.
+
+## Stores
+
+Data that several screens show, such as a list and the screen that adds to it, lives in a store.
+Screens never talk to each other: they all use the store, and the store tells them when the data
+changes. A store is a dependency, so it is injected, replaced in tests, and never a singleton.
+
+`Shared` holds the store's data. Every listener gets every change, from any thread:
+
+```swift
+final class QuizStore: DependencyKey {
+    let quizzes = Shared<[QuizItem]>([])
+
+    func add(title: String) async -> QuizItem {
+        let quiz = QuizItem(id: await api.save(title), title: title)
+        quizzes.update { $0.append(quiz) }   // every screen listening is told
+        return quiz
+    }
+
+    static let liveValue = QuizStore(api: .live)
+    static let testValue = QuizStore(api: .test)
+}
+```
+
+A screen listens with a subscription; another just calls the store:
+
+```swift
+// QuizList
+case .appeared:
+    return .listen(to: quizStore.quizzes.values(), onEach: Action.quizzesChanged)
+        .cancellable(id: "quizzes", cancelInFlight: true)
+
+// QuizEditor
+case .saveTapped:
+    let title = state.title
+    return .run { trigger in
+        _ = await quizStore.add(title: title)
+        await trigger(.saved)
+    }
+```
+
+`values()` gives the value now, then every change. Each call makes a new stream, so unlike a plain
+`AsyncStream`, no listener misses a change; a listener that falls behind skips to the newest value.
+
+For things that happen rather than values that are, such as a failed sync, use `Broadcast`:
+
+```swift
+enum SyncEvent: Sendable, Equatable {
+    case started, finished
+    case failed(reason: String)
+}
+
+final class SyncStore: DependencyKey {
+    let events = Broadcast<SyncEvent>()
+
+    func sync() async {
+        events.send(.started)
+        …
+    }
+}
+
+// SyncBanner
+case .appeared:
+    return .listen(to: syncStore.events.values(), onEach: Action.syncEventReceived)
+        .cancellable(id: "sync", cancelInFlight: true)
+```
+
+| | `Shared` | `Broadcast` |
+|---|---|---|
+| For | values that are: the quizzes | things that happen: a failed sync |
+| A new listener first gets | the value now | nothing: only what is sent from then on |
+| A listener that falls behind | skips to the newest value | gets every event, in order |
+
+### Scoped stores
+
+Some data belongs to one flow only, such as the draft of a two-step "create gear" sheet. Give the
+flow its own store when presenting it:
+
+```swift
+router.present(.gearName, withDependencies: {
+    $0[GearDraftStore.self] = GearDraftStore()
+})
+```
+
+- Every screen in the sheet gets that store with `@Dependency(GearDraftStore.self)`, including
+  screens pushed inside it and sheets opened from it.
+- Screens outside the sheet never see it.
+- Opening the sheet again gives a fresh store, and closing it frees the store.
+
+`RouterStack` builds each screen with its router's dependencies, so nothing else is needed.
+
 ## Previews
 
 Previews run the screen's real logic, so you can tap through it in the canvas. In Xcode Previews
@@ -218,6 +337,16 @@ import BuildUITesting
     provider.receiveNavigation(to: .showResults(quizID: 7))
     await provider.finish()                      // fails if anything was left unchecked
 }
+```
+
+A screen that subscribes to something never finishes by itself. Close it first, as the user
+leaving would: subscriptions stop, and commands marked `keepsRunningAfterClose()` run to the end:
+
+```swift
+await provider.trigger(.appeared)
+await provider.receive(.quizzesChanged([]))
+provider.close()
+await provider.finish()
 ```
 
 A failing step points at its line in the test:

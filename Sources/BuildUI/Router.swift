@@ -51,8 +51,13 @@ public final class Router<Route: Hashable> {
     /// The router that presented this one, if this one runs a sheet or full-screen cover.
     @ObservationIgnored private weak var parent: Router<Route>?
 
+    /// The dependencies every screen in this stack is created with: the ones in effect where the
+    /// router was created, plus those given to `present(_:as:withDependencies:)`.
+    @ObservationIgnored package private(set) var dependencies: DependencyValues
+
     public init(path: [Route] = []) {
         self.path = path
+        self.dependencies = DependencyValues.current
     }
 
     // MARK: - In this stack
@@ -79,10 +84,33 @@ public final class Router<Route: Hashable> {
     ///
     /// Screens shown in it navigate with that router: pushes stay inside the sheet, and `back()`
     /// on its first screen closes it.
-    public func present(_ route: Route, as style: PresentationStyle = .sheet) {
+    ///
+    /// - Parameter withDependencies: Dependencies for the presented flow only, such as a scoped
+    ///   store that its screens share. Every screen in the presented stack gets them, including
+    ///   screens pushed or presented from it; screens outside never do. They are freed when the
+    ///   presentation closes:
+    ///
+    ///   ```swift
+    ///   router.present(.createGear, withDependencies: {
+    ///       $0[GearDraftStore.self] = GearDraftStore()
+    ///   })
+    ///   ```
+    public func present(
+        _ route: Route,
+        as style: PresentationStyle = .sheet,
+        withDependencies changeDependencies: (inout DependencyValues) -> Void = { _ in }
+    ) {
         let child = Router(path: [])
         child.parent = self
+        child.dependencies = dependencies
+        changeDependencies(&child.dependencies)
         presented = Presentation(route: route, style: style, router: child)
+    }
+
+    /// Runs `body` with this stack's dependencies, so providers it creates get them.
+    /// `RouterStack` builds every screen of the stack this way.
+    package func withDependencies<Result>(_ body: () -> Result) -> Result {
+        DependencyValues.$current.withValue(dependencies, operation: body)
     }
 
     /// Closes the sheet or full-screen cover this router runs in. Does nothing for the root router.

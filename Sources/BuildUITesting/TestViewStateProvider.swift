@@ -35,6 +35,7 @@ public final class TestViewStateProvider<U: Updater> where U.State: Equatable {
     private let provider: ViewStateProvider<U>
     private var receivedActions: [U.Action] = []
     private var navigationActions: [U.NavigationAction] = []
+    private var isClosed = false
 
     /// The current state.
     public var state: U.State {
@@ -72,10 +73,12 @@ public final class TestViewStateProvider<U: Updater> where U.State: Equatable {
         changeDependencies(&dependencies)
         provider = ViewStateProvider(of: updater, initialState: initialState, dependencies: dependencies)
         provider.onCommandAction = { [weak self] action in
-            self?.receivedActions.append(action)
+            guard let self, !self.isClosed else { return }   // a closed screen hears nothing
+            self.receivedActions.append(action)
         }
         provider.onNavigation = { [weak self] navigationAction in
-            self?.navigationActions.append(navigationAction)
+            guard let self, !self.isClosed else { return }
+            self.navigationActions.append(navigationAction)
         }
     }
 
@@ -150,11 +153,30 @@ public final class TestViewStateProvider<U: Updater> where U.State: Equatable {
         }
     }
 
+    /// Closes the screen, as the user leaving it would.
+    ///
+    /// Running commands are cancelled, except those marked `keepsRunningAfterClose()`, which go
+    /// on to the end. Actions and navigation that commands trigger from now on are ignored, as
+    /// there is no screen left to update. Use it to end subscriptions before `finish()`:
+    ///
+    /// ```swift
+    /// await provider.trigger(.appeared)                  // starts listening to a store
+    /// await provider.receive(.quizzesChanged([]))
+    /// provider.close()                                   // the user leaves; the subscription stops
+    /// await provider.finish()
+    /// ```
+    ///
+    /// Actions and navigation received before closing must still be received.
+    public func close() {
+        isClosed = true
+        provider.cancelCommandsForClose()
+    }
+
     /// Waits for running commands to finish, then checks that every action and navigation they
     /// caused was received. Call it at the end of every test.
     ///
-    /// Commands still running after `timeout`, such as a timer that never ends, fail the test and
-    /// are cancelled. Stop those in the test with the action that cancels them.
+    /// Commands still running after `timeout`, such as a subscription, fail the test and are
+    /// cancelled. Stop those first, with the action that cancels them or with `close()`.
     public func finish(
         timeout: Duration = .seconds(1),
         sourceLocation: SourceLocation = #_sourceLocation

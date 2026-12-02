@@ -7,6 +7,9 @@ import SwiftUI
 /// the router of the stack the screen appears in: navigate with that one, so a screen pushed
 /// inside a sheet stays inside the sheet.
 ///
+/// Screens are built with their router's dependencies, so a provider created in `destination`
+/// gets the scoped stores given to `Router.present(_:as:withDependencies:)`.
+///
 /// ```swift
 /// struct AppView: View {
 ///     @State private var router = Router<AppRoute>()
@@ -46,7 +49,7 @@ public struct RouterStack<Route: Hashable, Root: View, Destination: View>: View 
     public var body: some View {
         NavigationStack(path: $router.path) {
             root.navigationDestination(for: Route.self) { route in
-                destination(route, router)
+                router.withDependencies { destination(route, router) }
             }
         }
         .sheet(item: presentation(.sheet)) { presented in
@@ -74,12 +77,14 @@ public struct RouterStack<Route: Hashable, Root: View, Destination: View>: View 
     /// A new stack for a presented route, run by its own router. Presented stacks can present
     /// again, so this type contains itself; `AnyView` breaks that loop for the compiler.
     private func presentedStack(_ presented: Router<Route>.Presentation) -> AnyView {
-        AnyView(
-            RouterStack<Route, Destination, Destination>(presented.router) {
-                destination(presented.route, presented.router)
-            } destination: { route, router in
-                destination(route, router)
-            }
-        )
+        presented.router.withDependencies {
+            AnyView(
+                RouterStack<Route, Destination, Destination>(presented.router) {
+                    destination(presented.route, presented.router)
+                } destination: { route, router in
+                    destination(route, router)
+                }
+            )
+        }
     }
 }
