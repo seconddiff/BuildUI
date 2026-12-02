@@ -84,26 +84,70 @@ View ──trigger(action)──▶ ViewModel ──▶ Updater.update(&state, a
 
 ---
 
-## 3. Project layout
+## 3. Architecture
 
-One folder per feature. A feature is an updater, its view, and its tests:
+### 3.1 Three layers
+
+| Layer | Holds | Uses |
+|---|---|---|
+| **UI** | views, updaters | stores; API clients, for data only one screen shows |
+| **Domain** | models, stores, business rules | API clients |
+| **Data** | API clients, DTOs, mappers, the `Server` | the server, files, a database |
+
+```
+View ──actions──▶ Updater ──▶ Store ──▶ API client ──▶ Server ──▶ backend
+     ◀──state───          ◀──        ◀──             ◀──        ◀──
+                  domain models only           DTOs        JSON
+```
+
+1. **Dependencies point inward: UI → domain → data.** An API client never calls a store or an
+   updater; a store never knows a screen.
+2. **DTOs never leave the data layer.** `State`, actions, updaters and stores only see domain
+   models. The API client maps before it returns (section 7).
+3. **One owner per kind of data.** Data several screens use belongs to one store; data one screen
+   uses belongs to that screen's `State`. Others read it, and change it only by calling its owner:
+   `noteStore.save(…)`, never by writing to another screen or store.
+4. **Domain models know nothing about where data comes from or how it is shown.** No server field
+   names or formats, no `Codable` for the server, no formatted strings, colours or SwiftUI types.
+   Formatting belongs in a computed property on `State`, or in the view.
+5. **Business rules live in stores**, or in the updater when only one screen needs them: never in
+   API clients.
+6. **No singletons.** Everything shared is a dependency (section 6).
+
+| The data is | Use |
+|---|---|
+| Shown by one screen, loaded when it opens | the API client in a command, the result in `State` |
+| Shown or changed by several screens | a store that owns it, with `Shared` |
+| Something that happens, for whoever listens | a store with `Broadcast` |
+| Combined from several API clients, or cached with rules | a store that uses those API clients |
+
+### 3.2 Project layout
+
+Group by feature first, named after what it does (`Notes/`), never by kind (`Views/`,
+`ViewModels/`, `Services/`, `Helpers/`). A feature with its own data gets a `Data/` folder:
 
 ```
 App/
   MyApp.swift            @main, AppView with the Router and RouterStack
   AppRoute.swift         enum AppRoute: Hashable, every destination in the app
+Server/
+  Server.swift           the HTTP client every API client uses (section 7.2)
 Notes/
-  Note.swift             nonisolated model types
-  NotesAPI.swift         nonisolated API client (DependencyKey or used by a store)
+  Note.swift             domain models
   NoteStore.swift        store shared by several screens
   NoteList.swift         Updater + NoteListView
   NoteEditor.swift       Updater + NoteEditorView
+  Data/
+    NotesAPI.swift       API client: liveValue, testValue, previewValue
+    NoteDTO.swift        the server's types
+    NoteMapper.swift     DTOs to domain models, and back
 Tests/
   NoteListTests.swift    TestViewModel tests
+  NoteMapperTests.swift  mapping tests from sample JSON
 ```
 
 Put the updater and its view in the same file: the updater first, the view after it, a `#Preview`
-last.
+last. When a feature grows, split it into sub-features (`Notes/Editor/`), not into layers.
 
 ---
 
@@ -253,7 +297,7 @@ Every `update` returns one `Command<Self>`:
 | `.none` | nothing to do |
 | `.run { [deps] trigger in … }` | async work; send results with `await trigger(.action)` |
 | `.listen(to: stream, onEach: Action.case)` | an action for every value of an `AsyncStream`, for as long as it runs |
-| `.navigate(to: .destination)` | ask to go somewhere (section 7) |
+| `.navigate(to: .destination)` | ask to go somewhere (section 8) |
 | `.cancel(id:)` | stop running commands with that ID |
 | `.merge(a, b, …)` | several commands for one action, in order |
 
@@ -342,10 +386,7 @@ nonisolated struct NotesAPI: DependencyKey {
     var fetchNotes: @Sendable () async throws -> [Note]
     var save: @Sendable (_ id: Int, _ text: String) async throws -> Void
 
-    static let liveValue = NotesAPI(
-        fetchNotes: { [] /* call the server */ },
-        save: { _, _ in /* call the server */ }
-    )
+    static let liveValue = NotesAPI.live(server: .production)   // section 7
     static let testValue = NotesAPI(fetchNotes: { [] }, save: { _, _ in })
     static let previewValue = NotesAPI(
         fetchNotes: { [Note(id: 1, text: "Buy milk")] },
@@ -441,9 +482,181 @@ else, such as in a view's `body`, gets the global `liveValue` instead.
 
 ---
 
-## 7. Navigation
+## 7. Data layer
 
-### 7.1 The pieces
+The data layer reaches the outside world, such as a server, files or a database, and gives the
+rest of the app domain models. It has four parts, all `nonisolated` in a main-actor-by-default
+app:
+
+| Part | Does | Never |
+|---|---|---|
+| **API client** (`NotesAPI`) | One per area of data. Fetches, saves and deletes, maps DTOs to models, translates errors. May cache simply (a fixed expiry, cleared on its own writes) | calls a store, sends events, holds business rules, combines other API clients |
+| **DTO** (`NoteDTO`) | The server's JSON, as the server sends it: its names, strings for dates and enums, optionals where the server may leave a field out | leaves the data layer |
+| **Mapper** (`NoteMapper`) | Turns DTOs into domain models and back; throws when the data makes no sense | sends requests |
+| **`Server`** | Builds requests for the app's backend, sends them, checks status codes, decodes JSON | knows any domain model |
+
+Name API clients after the data (`NotesAPI.fetchNotes`), never after endpoints
+(`getNotesV2List`). A DTO belongs to one source: a second server gets its own DTOs.
+
+### 7.1 API client
+
+```swift
+nonisolated enum NotesAPIError: Error {
+    case invalidData
+}
+
+extension NotesAPI {
+    /// Notes on the app's server.
+    static func live(server: Server) -> NotesAPI {
+        NotesAPI(
+            fetchNotes: {
+                let dtos: [NoteDTO] = try await server.get("/notes")
+                return try dtos.map(NoteMapper.note)
+            },
+            save: { id, text in
+                try await server.put("/notes/\(id)", body: NoteMapper.dto(id: id, text: text))
+            }
+        )
+    }
+}
+```
+
+The `NotesAPI` type, with its `testValue` and `previewValue`, is the one in section 6.1. Stores
+and updaters only ever call its closures.
+
+### 7.2 Server
+
+One per backend, written once for the app:
+
+```swift
+import Foundation
+
+nonisolated enum ServerError: Error {
+    case offline
+    case invalidResponse
+    case status(Int)
+}
+
+/// The app's backend: builds requests, sends them, checks the answer and decodes it.
+nonisolated struct Server: Sendable {
+    let host: String
+    var send: @Sendable (URLRequest) async throws -> (Data, URLResponse) = {
+        try await URLSession.shared.data(for: $0)
+    }
+
+    static let production = Server(host: "api.example.com")
+
+    func get<Response: Decodable>(_ path: String) async throws -> Response {
+        try JSONDecoder().decode(Response.self, from: try await data(for: request(path, method: "GET")))
+    }
+
+    func put(_ path: String, body: some Encodable) async throws {
+        var request = try request(path, method: "PUT")
+        request.httpBody = try JSONEncoder().encode(body)
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        _ = try await data(for: request)
+    }
+
+    private func request(_ path: String, method: String) throws -> URLRequest {
+        var components = URLComponents()
+        components.scheme = "https"
+        components.host = host
+        components.path = path
+        guard let url = components.url else {
+            throw ServerError.invalidResponse
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = method
+        return request
+    }
+
+    private func data(for request: URLRequest) async throws -> Data {
+        let data: Data
+        let response: URLResponse
+        do {
+            (data, response) = try await send(request)
+        } catch let error as URLError where error.code == .notConnectedToInternet {
+            throw ServerError.offline
+        }
+        guard let status = (response as? HTTPURLResponse)?.statusCode else {
+            throw ServerError.invalidResponse
+        }
+        guard (200..<300).contains(status) else {
+            throw ServerError.status(status)
+        }
+        return data
+    }
+}
+```
+
+Credentials, headers every request needs, and the decoder's settings go here, once. A second
+backend is a second `Server`.
+
+### 7.3 DTOs and mappers
+
+```swift
+/// A note as the server sends it.
+nonisolated struct NoteDTO: Codable, Sendable {
+    let id: String        // the server sends IDs as strings
+    let body: String?     // and leaves out empty notes' text
+}
+
+/// Converts between the server's notes and the app's.
+nonisolated enum NoteMapper {
+    static func note(from dto: NoteDTO) throws -> Note {
+        guard let id = Int(dto.id) else {
+            throw NotesAPIError.invalidData
+        }
+        return Note(id: id, text: dto.body ?? "")
+    }
+
+    static func dto(id: Int, text: String) -> NoteDTO {
+        NoteDTO(id: String(id), body: text)
+    }
+}
+```
+
+- The mapper does the conversions: `String` to `Int`, `nil` to a default, date strings to `Date`,
+  strings to enums. The domain model stays the way the app wants it.
+- When one bad item should not lose the rest, skip it: `dtos.compactMap { try? NoteMapper.note(from: $0) }`.
+- Errors: the `Server` throws `ServerError`, mappers throw the API client's own error
+  (`NotesAPIError`). A store may wrap them in its own; the updater turns them into a message.
+
+### 7.4 Testing the data layer
+
+- **Mappers:** decode sample JSON, the way the server sends it, then map:
+
+  ```swift
+  @Test func notesAreMappedFromTheServersJSON() throws {
+      let json = Data(#"[{"id": "7", "body": "Milk"}, {"id": "8"}]"#.utf8)
+      let dtos = try JSONDecoder().decode([NoteDTO].self, from: json)
+
+      #expect(try dtos.map(NoteMapper.note) == [Note(id: 7, text: "Milk"), Note(id: 8, text: "")])
+  }
+  ```
+
+- **API clients:** give `Server` a `send` that returns a canned answer, then call the API client:
+
+  ```swift
+  @Test func fetchingDecodesAndMapsTheServersNotes() async throws {
+      let server = Server(host: "test", send: { _ in
+          let response = try #require(
+              HTTPURLResponse(url: URL(filePath: "/"), statusCode: 200, httpVersion: nil, headerFields: nil)
+          )
+          return (Data(#"[{"id": "7", "body": "Milk"}]"#.utf8), response)
+      })
+
+      #expect(try await NotesAPI.live(server: server).fetchNotes() == [Note(id: 7, text: "Milk")])
+  }
+  ```
+- **Stores and updaters** never need the data layer: they get `NotesAPI(fetchNotes: { … })` with
+  domain models, as in section 6.
+
+---
+
+## 8. Navigation
+
+### 8.1 The pieces
 
 - Each screen declares where it can go, as its own `NavigationAction`, and asks with
   `.navigate(to:)`.
@@ -452,7 +665,7 @@ else, such as in a view's `body`, gets the global `liveValue` instead.
 - The root view passes each view model an `onNavigation` handler that turns the screen's
   `NavigationAction` into router calls. The trailing closure of `ViewModel(of:)` is that handler.
 
-### 7.2 Template
+### 8.2 Template
 
 ```swift
 enum AppRoute: Hashable {
@@ -500,7 +713,7 @@ struct AppView: View {
 }
 ```
 
-### 7.3 Router calls
+### 8.3 Router calls
 
 | Call | Does |
 |---|---|
@@ -522,7 +735,7 @@ struct AppView: View {
 
 ---
 
-## 8. Components with their own view model
+## 9. Components with their own view model
 
 A part of a screen with its own logic (a banner, a player) can have its own updater and view
 model, created in the parent view's `body`:
@@ -538,7 +751,7 @@ must be a screen the router builds.
 
 ---
 
-## 9. Previews
+## 10. Previews
 
 Previews run the real updater. In Xcode Previews every dependency uses its `previewValue`
 automatically; nothing to wire:
@@ -558,11 +771,11 @@ automatically; nothing to wire:
 
 ---
 
-## 10. Modules (multi-module apps)
+## 11. Modules (multi-module apps)
 
 Use this section when the app is split into feature modules. A single-module app skips it.
 
-### 10.1 Layout
+### 11.1 Layout
 
 Every module is its own local Swift package: `Modules/Gear/Package.swift` (contracts) and
 `Modules/GearImplementation/Package.swift` (implementation, with the test target). A package's
@@ -579,7 +792,7 @@ dependencies are the modules it may import: another feature's implementation dep
 Compile every module like the app: in each `Package.swift`, give each target
 `swiftSettings: [.defaultIsolation(MainActor.self), .enableUpcomingFeature("NonisolatedNonsendingByDefault"), .enableUpcomingFeature("InferIsolatedConformances")]`.
 
-### 10.2 Contracts
+### 11.2 Contracts
 
 ```swift
 // Gear
@@ -601,7 +814,7 @@ public struct GearClient: DependencyInterface {  // only if another module uses 
 }
 ```
 
-### 10.3 Implementation: the entry point
+### 11.3 Implementation: the entry point
 
 ```swift
 // GearImplementation
@@ -643,7 +856,7 @@ extension GearClient: DependencyKey {
   `public static func newDraft(_ dependencies: inout DependencyValues) { dependencies[DraftStore.self] = DraftStore() }`.
 - `FeatureRouter` has no `path`: replace a screen with `router.pop(); router.push(.next)`.
 
-### 10.4 The app
+### 11.4 The app
 
 ```swift
 enum AppRoute: Hashable {
@@ -681,7 +894,7 @@ struct AppView: View {
 The app imports every implementation module, including those it only links for live values
 (`import QuizKitImplementation`).
 
-### 10.5 Rules
+### 11.5 Rules
 
 1. **Never import another feature's implementation module.** Import its contracts.
 2. **Routes and exits never carry dependencies, closures or whole models.** IDs only; the
@@ -690,7 +903,9 @@ The app imports every implementation module, including those it only links for l
 4. **Keep contracts minimal.** Only what another module uses. Screens, updaters, stores used by
    one feature: `internal`.
 5. **Shared stores are `DependencyInterface`s** in a shared module, with `liveValue` in its
-   implementation module, so features never link the networking code.
+   implementation module, so features never link the networking code. The data layer (API
+   clients' live values, DTOs, mappers, `Server`) lives in implementation modules; contracts and
+   shared modules hold domain models only.
 6. **Test each implementation in its own test target**, with `@testable import GearImplementation`.
    A test that checks only `Router`/`FeatureRouter` behaviour tests BuildUI, not the feature: test
    the updaters, and that every route builds:
@@ -705,11 +920,11 @@ The app imports every implementation module, including those it only links for l
 
 ---
 
-## 11. Tests
+## 12. Tests
 
 Use Swift Testing and `BuildUITesting`. Every test is `@MainActor`.
 
-### 11.1 Template
+### 12.1 Template
 
 ```swift
 import BuildUI
@@ -749,7 +964,7 @@ struct NoteEditorTests {
 }
 ```
 
-### 11.2 Rules for tests
+### 12.2 Rules for tests
 
 - `TestViewModel(of:)`'s trailing closure **replaces dependencies** (with `ViewModel(of:)` it is
   the navigation handler). Replace every dependency the updater uses; one that is not replaced
@@ -771,10 +986,11 @@ struct NoteEditorTests {
 
 ---
 
-## 12. Decision guide
+## 13. Decision guide
 
 | You need | Use |
 |---|---|
+| Talk to a server | an API client built on `Server`, with DTOs and a mapper (section 7) |
 | Show data from a server on one screen | `.run` in `.appeared`, put the result in `State` |
 | Show the same data on several screens | a store with `Shared`, `.listen` on each screen |
 | React to something that happens elsewhere | a store with `Broadcast`, `.listen` |
@@ -788,13 +1004,13 @@ struct NoteEditorTests {
 | Pull to refresh | `.refreshable { await model.triggerAndWait(.refreshRequested) }` |
 | A text field, toggle, picker | `model.binding(\.value, onChange: MyScreen.Action.valueChanged)` |
 | Run something once per screen | `.onLoad { model.trigger(.appeared) }` |
-| Split the app into feature modules | contracts + implementation per feature, `Feature`, `router.scope` (section 10) |
+| Split the app into feature modules | contracts + implementation per feature, `Feature`, `router.scope` (section 11) |
 | A dependency used by other modules | `DependencyInterface` in contracts, `extension X: DependencyKey` in the implementation |
 | Run one feature alone | `FeatureStack(MyFeature(), root: .first)` in a preview or sandbox app |
 
 ---
 
-## 13. Compiler errors and their fixes
+## 14. Compiler errors and their fixes
 
 | Error | Fix |
 |---|---|
@@ -812,7 +1028,7 @@ struct NoteEditorTests {
 
 ---
 
-## 14. Before you finish
+## 15. Before you finish
 
 Check every item:
 
@@ -824,6 +1040,7 @@ Check every item:
 - [ ] `AppView` maps every `NavigationAction` to a router call, using `destination`'s `router`.
 - [ ] Every dependency has `liveValue` and `testValue`; types it is built from are `nonisolated`.
 - [ ] Data used by more than one screen lives in a store, not passed between screens.
+- [ ] DTOs stay in the data layer; API clients never call stores; models hold no formatting.
 - [ ] Saves and uploads use `.keepsRunningAfterClose()`, and the screen cannot be left mid-save.
 - [ ] Every updater has `TestViewModel` tests that end with `finish()` (after `close()` when it listens).
 - [ ] With modules: no module imports another feature's implementation; routes carry only IDs.
@@ -832,7 +1049,7 @@ Check every item:
 
 ---
 
-## 15. API reference
+## 16. API reference
 
 ```swift
 // Updater

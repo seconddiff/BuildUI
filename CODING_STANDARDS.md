@@ -53,6 +53,7 @@ concurrency, tests. Follow it for every Swift file you create or change.
   | Command results | What happened | `loaded([Quiz])`, `saved`, `loadFailed(String)` |
   | Navigation actions | The destination | `results(quizID:)`, `previousScreen` |
   | Dependency | What it is: `…API`, `…Client`, `…Store` | `QuizAPI`, `SyncStore` |
+  | Server types and their mapper | The model + `DTO`, + `Mapper` | `NoteDTO`, `NoteMapper` |
   | Feature modules | The feature; `…Implementation` for its implementation | `Play`, `PlayImplementation` |
   | Feature entry point | Feature + `Feature` | `PlayFeature` |
 
@@ -244,7 +245,7 @@ concurrency, tests. Follow it for every Swift file you create or change.
 - **The default is `internal`.** Make something `private` when only its own type uses it.
 - **`private`, not `fileprivate`**, unless another type in the file needs it.
 - **`public` only across module boundaries**, and only what another module uses: in a feature's
-  implementation module, its `Feature` and its live values. See AGENT_GUIDE section 10.
+  implementation module, its `Feature` and its live values. See AGENT_GUIDE section 11.
 - **Expose read-only state as `public private(set) var`**, never a public setter for state only
   the type should change.
 - **The access level comes first**, after attributes: `@MainActor public static let …`,
@@ -301,7 +302,7 @@ concurrency, tests. Follow it for every Swift file you create or change.
 ## 13. Concurrency
 
 - **Swift 6 language mode, strict concurrency.** Apps are main-actor by default, as new Xcode 26
-  projects are; libraries and packages use the same settings (AGENT_GUIDE section 10.1).
+  projects are; libraries and packages use the same settings (AGENT_GUIDE section 11.1).
 - **Data that crosses actors is `Sendable`**: models, dependency clients, events.
 - **No `DispatchQueue` and no completion handlers** in new code: `async`/`await`.
 - **No `Task { }` to fire off work from views or updaters.** Async work is a `Command`, so it is
