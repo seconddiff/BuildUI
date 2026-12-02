@@ -6,9 +6,11 @@ let package = Package(
     platforms: [.iOS(.v17), .macOS(.v14)],
     products: [
         .library(name: "BuildUI", targets: ["BuildUI"]),
+        .library(name: "BuildUITesting", targets: ["BuildUITesting"]),
     ],
     targets: [
         .target(name: "BuildUI"),
-        .testTarget(name: "BuildUITests", dependencies: ["BuildUI"]),
+        .target(name: "BuildUITesting", dependencies: ["BuildUI"]),
+        .testTarget(name: "BuildUITests", dependencies: ["BuildUI", "BuildUITesting"]),
     ]
 )

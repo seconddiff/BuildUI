@@ -7,7 +7,7 @@ struct Quiz: Updater {
         var isSaving = false
     }
 
-    enum Action {
+    enum Action: Equatable {
         case saveTapped
         case saved(quizID: Int)
         case closeTapped

@@ -34,7 +34,11 @@ public final class ViewStateProvider<U: Updater> {
     private let updater: U
 
     /// Handles the updater's `.navigate(to:)` commands. Usually set by a router.
-    @ObservationIgnored private let onNavigation: ((U.NavigationAction) -> Void)?
+    @ObservationIgnored package var onNavigation: ((U.NavigationAction) -> Void)?
+
+    /// When set, actions triggered by commands go here instead of to the updater.
+    /// Used by `TestViewStateProvider`, which checks each one before running it.
+    @ObservationIgnored package var onCommandAction: ((U.Action) -> Void)?
 
     /// The commands that are running, by a number unique to each run.
     @ObservationIgnored private var runningCommands: [Int: RunningCommand] = [:]
@@ -130,7 +134,8 @@ public final class ViewStateProvider<U: Updater> {
             let runID = nextRunID
             // Weak, so a long-running command does not keep a closed screen's provider alive.
             let trigger = Trigger<U.Action> { [weak self] action in
-                self?.trigger(action)
+                guard let self else { return }
+                if let onCommandAction { onCommandAction(action) } else { self.trigger(action) }
             }
             // Runs on the main actor, so it cannot start before it is stored below.
             let task = Task { [weak self] in
@@ -152,6 +157,19 @@ public final class ViewStateProvider<U: Updater> {
             command.task.cancel()
             runningCommands[runID] = nil
         }
+    }
+
+    /// How many commands are still running. Used by `TestViewStateProvider`.
+    package var runningCommandCount: Int {
+        runningCommands.count
+    }
+
+    /// Cancels every running command. Used by `TestViewStateProvider`.
+    package func cancelAllCommands() {
+        for command in runningCommands.values {
+            command.task.cancel()
+        }
+        runningCommands.removeAll()
     }
 }
 

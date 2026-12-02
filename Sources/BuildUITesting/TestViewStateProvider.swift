@@ -1,0 +1,187 @@
+import BuildUI
+import Testing
+
+/// Tests an updater step by step, and fails the test if anything happens that the test did not
+/// expect.
+///
+/// ```swift
+/// @MainActor @Test func loadsANumber() async {
+///     let provider = TestViewStateProvider(of: NumberLoader(fetchNumber: { 42 }))
+///
+///     await provider.trigger(.loadTapped) {
+///         $0.isLoading = true
+///     }
+///     await provider.receive(.numberLoaded(42)) {
+///         $0.isLoading = false
+///         $0.number = 42
+///     }
+///     await provider.finish()
+/// }
+/// ```
+///
+/// Each step describes how the state should change, by changing a copy of the state before the
+/// step. The step fails if the real state ends up different, so a change the test did not
+/// describe is caught too.
+///
+/// - `trigger(_:_:)` runs an action, like a tap in the view.
+/// - `receive(_:_:)` waits for the next action a command triggered, checks it is the one
+///   expected, then runs it. Actions from commands only run when received, so every step is
+///   in the test, in order.
+/// - `receiveNavigation(to:)` checks the next navigation the updater asked for.
+/// - `finish()` waits for running commands, then fails if any action or navigation was not
+///   received.
+@MainActor
+public final class TestViewStateProvider<U: Updater> where U.State: Equatable {
+    private let provider: ViewStateProvider<U>
+    private var receivedActions: [U.Action] = []
+    private var navigationActions: [U.NavigationAction] = []
+
+    /// The current state.
+    public var state: U.State {
+        provider.state
+    }
+
+    public init(of updater: U, initialState: U.State) {
+        provider = ViewStateProvider(of: updater, initialState: initialState)
+        provider.onCommandAction = { [weak self] action in
+            self?.receivedActions.append(action)
+        }
+        provider.onNavigation = { [weak self] navigationAction in
+            self?.navigationActions.append(navigationAction)
+        }
+    }
+
+    /// Triggers `action`, as the view would, and checks the state changed as `expectedChange`
+    /// describes. Leave `expectedChange` out when the state should not change.
+    public func trigger(
+        _ action: U.Action,
+        sourceLocation: SourceLocation = #_sourceLocation,
+        _ expectedChange: ((inout U.State) -> Void)? = nil
+    ) async {
+        if !receivedActions.isEmpty {
+            Issue.record(
+                "Commands triggered actions that were not received before triggering \(action): \(receivedActions)",
+                sourceLocation: sourceLocation
+            )
+        }
+        run(action, expectedChange, sourceLocation)
+        // Lets commands that finish straight away run before the next step.
+        await Task.yield()
+    }
+
+    /// Waits for the next action a command triggered, checks it is `expectedAction`, runs it,
+    /// and checks the state changed as `expectedChange` describes.
+    public func receive(
+        _ expectedAction: U.Action,
+        timeout: Duration = .seconds(1),
+        sourceLocation: SourceLocation = #_sourceLocation,
+        _ expectedChange: ((inout U.State) -> Void)? = nil
+    ) async where U.Action: Equatable {
+        let clock = ContinuousClock()
+        let deadline = clock.now.advanced(by: timeout)
+        while receivedActions.isEmpty, clock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(1))
+        }
+        guard !receivedActions.isEmpty else {
+            Issue.record(
+                "Expected to receive \(expectedAction), but no action arrived within \(timeout).",
+                sourceLocation: sourceLocation
+            )
+            return
+        }
+        let action = receivedActions.removeFirst()
+        guard action == expectedAction else {
+            Issue.record(
+                "Expected to receive \(expectedAction), but received \(action).",
+                sourceLocation: sourceLocation
+            )
+            return
+        }
+        run(action, expectedChange, sourceLocation)
+        await Task.yield()
+    }
+
+    /// Checks that the next navigation the updater asked for is `expectedNavigationAction`.
+    public func receiveNavigation(
+        to expectedNavigationAction: U.NavigationAction,
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) where U.NavigationAction: Equatable {
+        guard !navigationActions.isEmpty else {
+            Issue.record(
+                "Expected navigation to \(expectedNavigationAction), but the updater did not navigate.",
+                sourceLocation: sourceLocation
+            )
+            return
+        }
+        let navigationAction = navigationActions.removeFirst()
+        if navigationAction != expectedNavigationAction {
+            Issue.record(
+                "Expected navigation to \(expectedNavigationAction), but it navigated to \(navigationAction).",
+                sourceLocation: sourceLocation
+            )
+        }
+    }
+
+    /// Waits for running commands to finish, then checks that every action and navigation they
+    /// caused was received. Call it at the end of every test.
+    ///
+    /// Commands still running after `timeout`, such as a timer that never ends, fail the test and
+    /// are cancelled. Stop those in the test with the action that cancels them.
+    public func finish(
+        timeout: Duration = .seconds(1),
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) async {
+        let clock = ContinuousClock()
+        let deadline = clock.now.advanced(by: timeout)
+        while provider.runningCommandCount > 0, clock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(1))
+        }
+        if provider.runningCommandCount > 0 {
+            Issue.record(
+                "\(provider.runningCommandCount) command(s) still running after \(timeout).",
+                sourceLocation: sourceLocation
+            )
+            provider.cancelAllCommands()
+        }
+        if !receivedActions.isEmpty {
+            Issue.record(
+                "Commands triggered actions that were never received: \(receivedActions)",
+                sourceLocation: sourceLocation
+            )
+        }
+        if !navigationActions.isEmpty {
+            Issue.record(
+                "The updater navigated, but the test never received it: \(navigationActions)",
+                sourceLocation: sourceLocation
+            )
+        }
+    }
+
+    private func run(
+        _ action: U.Action,
+        _ expectedChange: ((inout U.State) -> Void)?,
+        _ sourceLocation: SourceLocation
+    ) {
+        var expected = provider.state
+        expectedChange?(&expected)
+        provider.trigger(action)
+        let actual = provider.state
+        if actual != expected {
+            Issue.record(
+                """
+                State after \(action) is not what the test expected.
+                  Expected: \(expected)
+                    Actual: \(actual)
+                """,
+                sourceLocation: sourceLocation
+            )
+        }
+    }
+}
+
+extension TestViewStateProvider where U.State: DefaultInitializable {
+    /// Creates a test provider that starts from an empty `State()`.
+    public convenience init(of updater: U) {
+        self.init(of: updater, initialState: U.State())
+    }
+}

@@ -6,7 +6,7 @@ struct Counter: Updater {
         var count = 0
     }
 
-    enum Action {
+    enum Action: Equatable {
         case incrementTapped
         case decrementTapped
     }
@@ -30,7 +30,7 @@ struct NumberLoader: Updater {
         var number: Int?
     }
 
-    enum Action {
+    enum Action: Equatable {
         case loadTapped
         case numberLoaded(Int)
     }

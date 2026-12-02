@@ -110,3 +110,35 @@ struct AppView: View {
 - Views only know their own provider: `QuizView` never sees the router.
 - Screens that do not navigate leave `NavigationAction` out; `.navigate(to:)` then cannot be called.
 - Previews and tests leave `onNavigation` out, or pass a closure that records what was asked for.
+
+## Testing
+
+Add the `BuildUITesting` library to your test target, and test an updater step by step with
+`TestViewStateProvider`. Each step describes how the state should change; anything the test did
+not describe fails it.
+
+```swift
+import Testing
+import BuildUITesting
+
+@MainActor @Test func savingShowsResults() async {
+    let provider = TestViewStateProvider(of: Quiz(api: .stub(quizID: 7)))
+
+    await provider.trigger(.saveTapped) {        // like a tap in the view
+        $0.isSaving = true
+    }
+    await provider.receive(.saved(quizID: 7)) {  // the action the command triggered
+        $0.isSaving = false
+    }
+    provider.receiveNavigation(to: .showResults(quizID: 7))
+    await provider.finish()                      // fails if anything was left unchecked
+}
+```
+
+A failing step points at its line in the test:
+
+```
+State after .saved(quizID: 7) is not what the test expected.
+  Expected: State(isSaving: true)
+    Actual: State(isSaving: false)
+```

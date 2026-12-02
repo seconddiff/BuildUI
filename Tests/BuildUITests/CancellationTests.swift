@@ -7,7 +7,7 @@ struct Search: Updater {
         var results: [String] = []
     }
 
-    enum Action {
+    enum Action: Equatable {
         case queryChanged(String)
         case resultsLoaded(String)
     }
@@ -36,7 +36,7 @@ struct LongWork: Updater {
         var finished = false
     }
 
-    enum Action {
+    enum Action: Equatable {
         case startTapped
         case stopTapped
         case finished
@@ -73,7 +73,7 @@ struct Saver: Updater {
         var saved = false
     }
 
-    enum Action {
+    enum Action: Equatable {
         case saveTapped
         case saved
     }
