@@ -113,7 +113,7 @@ public struct Command<U: Updater> {
     /// case .queryChanged(let query):
     ///     state.query = query
     ///     return .run { trigger in
-    ///         try await Task.sleep(for: .milliseconds(300))   // debounce
+    ///         try? await Task.sleep(for: .milliseconds(300))   // debounce; a newer search cancels it
     ///         await trigger(.resultsLoaded(await api.search(query)))
     ///     }
     ///     .cancellable(id: "search", cancelInFlight: true)
@@ -156,7 +156,8 @@ public struct Command<U: Updater> {
 /// the provider runs `update(_:with:)`.
 ///
 /// Once its command has been cancelled, it does nothing, so a cancelled command can never write
-/// an old result over newer state.
+/// an old result over newer state. Call it from the command's own task: inside a separate
+/// `Task { }` or a callback it cannot tell that the command was cancelled.
 @MainActor
 public struct Trigger<Action>: Sendable {
     let trigger: @MainActor @Sendable (Action) -> Void

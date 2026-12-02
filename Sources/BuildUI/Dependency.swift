@@ -70,12 +70,15 @@ extension DependencyKey {
 ///     @Dependency(QuizClient.self) var quizClient
 ///
 ///     func update(_ state: inout State, with action: Action) -> Command<Self> {
+///         switch action {
 ///         case .saveTapped:
 ///             let answer = state.answer
 ///             return .run { trigger in
 ///                 let quizID = await quizClient.save(answer)
 ///                 await trigger(.saved(quizID: quizID))
 ///             }
+///         …
+///         }
 ///     }
 /// }
 /// ```
@@ -96,7 +99,7 @@ public struct Dependency<Value: DependencyKey>: Sendable {
 /// Change them when creating a provider, to replace a live value in a preview or test:
 ///
 /// ```swift
-/// ViewStateProvider(of: Quiz(), withDependencies: { $0[QuizClient.self] = .preview })
+/// ViewStateProvider(of: Quiz(), withDependencies: { $0[QuizClient.self] = .previewValue })
 /// TestViewStateProvider(of: Quiz()) { $0[QuizClient.self] = QuizClient(save: { _ in 7 }) }
 /// ```
 public struct DependencyValues: Sendable {

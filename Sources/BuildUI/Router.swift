@@ -85,6 +85,9 @@ public final class Router<Route: Hashable> {
     /// Screens shown in it navigate with that router: pushes stay inside the sheet, and `back()`
     /// on its first screen closes it.
     ///
+    /// A router shows one presentation at a time: dismiss the current one before presenting
+    /// another, as SwiftUI may not show a new one while the old one is still animating away.
+    ///
     /// - Parameter withDependencies: Dependencies for the presented flow only, such as a scoped
     ///   store that its screens share. Every screen in the presented stack gets them, including
     ///   screens pushed or presented from it; screens outside never do. They are freed when the
@@ -113,9 +116,11 @@ public final class Router<Route: Hashable> {
         DependencyValues.$current.withValue(dependencies, operation: body)
     }
 
-    /// Closes the sheet or full-screen cover this router runs in. Does nothing for the root router.
+    /// Closes the sheet or full-screen cover this router runs in. Does nothing for the root router,
+    /// or once this router's sheet has closed or been replaced.
     public func dismiss() {
-        parent?.presented = nil
+        guard let parent, parent.presented?.router === self else { return }
+        parent.presented = nil
     }
 
     /// Goes back the way a back button would: pops a screen, or, on the first screen of a sheet or

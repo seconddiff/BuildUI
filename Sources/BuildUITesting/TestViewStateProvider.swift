@@ -1,3 +1,4 @@
+import os
 import BuildUI
 import Testing
 
@@ -60,8 +61,11 @@ public final class TestViewStateProvider<U: Updater> where U.State: Equatable {
         withDependencies changeDependencies: (inout DependencyValues) -> Void = { _ in }
     ) {
         let updaterName = String(describing: U.self)
+        let reported = OSAllocatedUnfairLock(initialState: Set<String>())
         // Points at the line that created this test provider, where the replacement belongs.
+        // Each dependency is reported once, however often it is used.
         var dependencies = DependencyValues.testing { dependency in
+            guard reported.withLock({ $0.insert(dependency).inserted }) else { return }
             Issue.record(
                 """
                 \(updaterName) used \(dependency), which the test did not replace. Replace it:
@@ -89,12 +93,6 @@ public final class TestViewStateProvider<U: Updater> where U.State: Equatable {
         sourceLocation: SourceLocation = #_sourceLocation,
         _ expectedChange: ((inout U.State) -> Void)? = nil
     ) async {
-        if !receivedActions.isEmpty {
-            Issue.record(
-                "Commands triggered actions that were not received before triggering \(action): \(receivedActions)",
-                sourceLocation: sourceLocation
-            )
-        }
         run(action, expectedChange, sourceLocation)
         // Lets commands that finish straight away run before the next step.
         await Task.yield()

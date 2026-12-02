@@ -42,7 +42,7 @@ public struct RouterStack<Route: Hashable, Root: View, Destination: View>: View 
         @ViewBuilder destination: @escaping (Route, Router<Route>) -> Destination
     ) {
         self.router = router
-        self.root = root()
+        self.root = router.withDependencies(root)
         self.destination = destination
     }
 

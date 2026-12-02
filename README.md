@@ -151,7 +151,7 @@ ViewStateProvider(of: Quiz())   // live values
 Replace a dependency for one provider, such as in a preview:
 
 ```swift
-ViewStateProvider(of: Quiz(), withDependencies: { $0[QuizClient.self] = .preview })
+ViewStateProvider(of: Quiz(), withDependencies: { $0[QuizClient.self] = .previewValue })
 ```
 
 In tests, replace every dependency the test uses. One that is used without being replaced fails
@@ -326,7 +326,9 @@ import Testing
 import BuildUITesting
 
 @MainActor @Test func savingShowsResults() async {
-    let provider = TestViewStateProvider(of: Quiz(api: .stub(quizID: 7)))
+    let provider = TestViewStateProvider(of: Quiz()) {
+        $0[QuizClient.self] = QuizClient(save: { _ in 7 })
+    }
 
     await provider.trigger(.saveTapped) {        // like a tap in the view
         $0.isSaving = true
@@ -352,7 +354,7 @@ await provider.finish()
 A failing step points at its line in the test:
 
 ```
-State after .saved(quizID: 7) is not what the test expected.
+State after saved(quizID: 7) is not what the test expected.
   Expected: State(isSaving: true)
     Actual: State(isSaving: false)
 ```

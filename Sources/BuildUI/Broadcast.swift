@@ -46,6 +46,11 @@ public final class Broadcast<Event: Sendable>: Sendable {
 
     public init() {}
 
+    /// How many listeners are registered. Used by tests to check stopped listeners are removed.
+    package var listenerCount: Int {
+        storage.withLockUnchecked { $0.listeners.count }
+    }
+
     /// Sends `event` to everyone listening now.
     ///
     /// Listeners are told while the lock is held, so they always get events in the order they

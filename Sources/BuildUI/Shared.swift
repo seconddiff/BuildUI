@@ -36,6 +36,11 @@ public final class Shared<Value: Sendable>: Sendable {
         storage = OSAllocatedUnfairLock(uncheckedState: Storage(value: value))
     }
 
+    /// How many listeners are registered. Used by tests to check stopped listeners are removed.
+    package var listenerCount: Int {
+        storage.withLockUnchecked { $0.listeners.count }
+    }
+
     /// The value now.
     public var value: Value {
         storage.withLockUnchecked { $0.value }
@@ -47,7 +52,7 @@ public final class Shared<Value: Sendable>: Sendable {
     /// were made, even when several threads change the value at once.
     ///
     /// - Important: `change` must only change the value it is given. Reading or updating this
-    ///   same `Shared` inside it would wait for itself forever.
+    ///   same `Shared` inside it crashes the app.
     public func update(_ change: (inout Value) -> Void) {
         storage.withLockUnchecked { storage in
             change(&storage.value)
