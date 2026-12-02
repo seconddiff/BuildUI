@@ -8,6 +8,7 @@ struct Greeter: DependencyKey {
 
     static let liveValue = Greeter(greet: { "Hello, \($0)!" })
     static let testValue = Greeter(greet: { _ in "test greeting" })
+    static let previewValue = Greeter(greet: { "Preview hello, \($0)!" })
 }
 
 /// A dependency used straight in `update`: something quick, such as an ID generator.

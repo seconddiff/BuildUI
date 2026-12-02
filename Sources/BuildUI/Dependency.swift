@@ -1,3 +1,5 @@
+import Foundation
+
 /// A type that can be used as a dependency with `@Dependency`.
 ///
 /// The type is its own key: give it the value the app uses, and a harmless value for tests.
@@ -44,6 +46,21 @@ public protocol DependencyKey: Sendable {
     /// Tests replace the dependencies they use. When a test forgets one, it fails, and this value
     /// runs in its place, so a test never reaches a live service.
     static var testValue: Self { get }
+
+    /// The value Xcode Previews use. Optional: it is `testValue` unless you give it sample data
+    /// that looks good on screen.
+    ///
+    /// ```swift
+    /// static let previewValue = QuizClient(save: { _ in
+    ///     try? await Task.sleep(for: .seconds(1))   // shows the saving state for a moment
+    ///     return 7
+    /// })
+    /// ```
+    static var previewValue: Self { get }
+}
+
+extension DependencyKey {
+    public static var previewValue: Self { testValue }
 }
 
 /// Reads a dependency in an updater.
@@ -63,8 +80,8 @@ public protocol DependencyKey: Sendable {
 /// }
 /// ```
 ///
-/// The value comes from the provider running the updater: the live value in the app, or the one
-/// a test or preview put in its place.
+/// The value comes from the provider running the updater: `liveValue` in the app, `previewValue`
+/// in Xcode Previews, or whatever a test or `withDependencies` put in its place.
 @propertyWrapper
 public struct Dependency<Value: DependencyKey>: Sendable {
     public init(_ key: Value.Type) {}
@@ -85,34 +102,54 @@ public struct Dependency<Value: DependencyKey>: Sendable {
 public struct DependencyValues: Sendable {
     /// The values for the code running now. Each provider sets its own while it runs its updater
     /// and its commands, so overrides never leak from one provider, or one test, to another.
-    @TaskLocal static var current = DependencyValues()
+    @TaskLocal package static var current = DependencyValues()
 
-    private var overrides: [ObjectIdentifier: any Sendable] = [:]
-
-    /// Set by `TestViewStateProvider`: called when a dependency is used that the test did not
-    /// override, so the test fails instead of quietly using the live value.
-    private var reportMissingOverride: (@Sendable (String) -> Void)?
-
-    public init() {}
-
-    package static func testing(reportMissingOverride: @escaping @Sendable (String) -> Void) -> Self {
-        var values = DependencyValues()
-        values.reportMissingOverride = reportMissingOverride
-        return values
+    /// Where the code is running, which decides the value of a dependency nobody replaced.
+    package enum Context: Sendable {
+        /// The app: `liveValue`.
+        case live
+        /// Xcode Previews: `previewValue`.
+        case preview
+        /// A `TestViewStateProvider`: fails the test, then uses `testValue`.
+        case test(reportMissingOverride: @Sendable (String) -> Void)
     }
 
-    /// The value of a dependency: the replacement if there is one, otherwise the live value, or
-    /// in a test, `testValue` after failing the test.
+    private var overrides: [ObjectIdentifier: any Sendable] = [:]
+    private let context: Context
+
+    /// Xcode sets this environment variable while it runs previews.
+    private static let isRunningForPreviews =
+        ProcessInfo.processInfo.environment["XCODE_RUNNING_FOR_PREVIEWS"] == "1"
+
+    public init() {
+        self.init(context: Self.isRunningForPreviews ? .preview : .live)
+    }
+
+    package init(context: Context) {
+        self.context = context
+    }
+
+    package static func testing(reportMissingOverride: @escaping @Sendable (String) -> Void) -> Self {
+        DependencyValues(context: .test(reportMissingOverride: reportMissingOverride))
+    }
+
+    /// The value of a dependency: the replacement if there is one, otherwise the value for where
+    /// the code runs: `liveValue` in the app, `previewValue` in Xcode Previews, and in a test,
+    /// `testValue` after failing the test.
     public subscript<Key: DependencyKey>(key: Key.Type) -> Key {
         get {
             if let value = overrides[ObjectIdentifier(key)] as? Key {
                 return value
             }
-            if let reportMissingOverride {
+            switch context {
+            case .live:
+                return Key.liveValue
+            case .preview:
+                return Key.previewValue
+            case .test(let reportMissingOverride):
                 reportMissingOverride(String(describing: Key.self))
                 return Key.testValue
             }
-            return Key.liveValue
         }
         set {
             overrides[ObjectIdentifier(key)] = newValue

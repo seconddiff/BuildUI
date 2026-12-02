@@ -167,6 +167,35 @@ let provider = TestViewStateProvider(of: Quiz()) {
 Each provider keeps the dependencies it was created with, and runs `update` and every command
 with them, so replacements never leak from one provider or test to another.
 
+## Previews
+
+Previews run the screen's real logic, so you can tap through it in the canvas. In Xcode Previews
+every dependency uses its `previewValue`, which is its `testValue` unless you give it sample data:
+
+```swift
+struct QuizClient: DependencyKey {
+    …
+    static let previewValue = QuizClient(save: { _ in
+        try? await Task.sleep(for: .seconds(1))   // shows the saving state for a moment
+        return 7
+    })
+}
+
+#Preview {
+    QuizView(provider: ViewStateProvider(of: Quiz()))
+}
+
+#Preview("Saving") {   // one particular state
+    QuizView(provider: ViewStateProvider(of: Quiz(), initialState: .init(isSaving: true)))
+}
+
+#Preview("Whole app") {   // every screen the router creates uses preview values too
+    AppView()
+}
+```
+
+Previews never reach live services. `withDependencies:` still replaces a value for one preview.
+
 ## Testing
 
 Add the `BuildUITesting` library to your test target, and test an updater step by step with
