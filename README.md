@@ -2,6 +2,9 @@
 
 A small, unidirectional architecture for SwiftUI, inspired by The Composable Architecture.
 
+See it in a real app: [BuildUIExample](https://github.com/seconddiff/BuildUIExample), a small quiz
+app that uses every piece below, with unit and UI tests.
+
 ```swift
 struct Counter: Updater {
     struct State: DefaultStateEquatable { var count = 0 }
@@ -41,6 +44,17 @@ as long as the screen is shown. With `let`, a screen loses its state when the us
 - **`DefaultStateEquatable`**: conform `State` to it when the screen can start empty, so `initialState` can be left out. It is `Equatable & DefaultInitializable`.
 - **`ViewStateProvider`**: holds the state, runs the updater. Views read state and `trigger` actions; async code uses `triggerAndWait`.
 - **`binding(_:onChange:)`**: a `Binding` for controls that reads state and triggers an action on change: `TextField("Name", text: provider.binding(\.name, onChange: Profile.Action.nameChanged))`.
+
+## Installation
+
+Add the package in Xcode (File › Add Package Dependencies…) or in `Package.swift`:
+
+```swift
+.package(url: "https://github.com/seconddiff/BuildUI", from: "0.1.0")
+```
+
+Add `BuildUI` to your app target and `BuildUITesting` to your test target. It needs iOS 17 or
+macOS 14, and Xcode 26 (Swift 6.2).
 
 ## Navigation
 
