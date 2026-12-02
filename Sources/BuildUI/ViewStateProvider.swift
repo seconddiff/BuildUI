@@ -115,13 +115,16 @@ public final class ViewStateProvider<U: Updater> {
     /// .refreshable { await provider.triggerAndWait(.refresh) }
     /// ```
     public func triggerAndWait(_ action: U.Action) async {
-        guard let command = start(action) else { return }
-        let task = command.task
-        let cancelsWithCaller = !command.keepsRunningAfterClose
+        // Captured as plain values, so the cancellation handler can run on any thread.
+        let started = start(action).map { (task: $0.task, cancelsWithCaller: !$0.keepsRunningAfterClose) }
         await withTaskCancellationHandler {
-            await task.value
+            for command in started {
+                await command.task.value
+            }
         } onCancel: {
-            if cancelsWithCaller { task.cancel() }
+            for command in started where command.cancelsWithCaller {
+                command.task.cancel()
+            }
         }
     }
 
@@ -130,24 +133,38 @@ public final class ViewStateProvider<U: Updater> {
         state[keyPath: keyPath]
     }
 
-    /// Runs the updater, then the command it returned, if any.
+    /// Runs the updater, then the command it returned. Returns the commands that started running.
     @discardableResult
-    private func start(_ action: U.Action) -> RunningCommand? {
+    private func start(_ action: U.Action) -> [RunningCommand] {
         let command = DependencyValues.$current.withValue(dependencies) {
             updater.update(&state, with: action)
         }
+        return perform(command)
+    }
 
+    private func perform(_ command: Command<U>) -> [RunningCommand] {
         switch command.work {
         case .none:
-            return nil
+            return []
 
         case .cancel(let id):
             cancelCommands(withID: id)
-            return nil
+            return []
 
         case .navigate(let navigationAction):
             onNavigation?(navigationAction)
-            return nil
+            return []
+
+        case .merge(let commands):
+            if let id = command.id, command.cancelInFlight {
+                cancelCommands(withID: id)
+            }
+            return commands.flatMap { part in
+                var part = part
+                part.id = part.id ?? command.id
+                part.survivesClose = part.survivesClose || command.survivesClose
+                return perform(part)
+            }
 
         case .run(let operation):
             if let id = command.id, command.cancelInFlight {
@@ -174,7 +191,7 @@ public final class ViewStateProvider<U: Updater> {
                 keepsRunningAfterClose: command.survivesClose
             )
             runningCommands[runID] = running
-            return running
+            return [running]
         }
     }
 

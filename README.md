@@ -33,7 +33,7 @@ CounterView(provider: ViewStateProvider(of: Counter(), initialState: .init(count
 ```
 
 - **`Updater`**: a screen's `State`, its `Action`s, and `update(_:with:)`, the only place state changes.
-- **`Command`**: async work returned by `update(_:with:)`. `.run { trigger in … }` does the work and triggers an action with the result; it captures the dependencies it uses, `.run { [api] trigger in … }`. Give it an ID with `.cancellable(id:cancelInFlight:)` and stop it with `.cancel(id:)`. A screen's commands are cancelled when its provider is freed, except those marked `.keepsRunningAfterClose()`, such as saving or uploading.
+- **`Command`**: async work returned by `update(_:with:)`. `.run { trigger in … }` does the work and triggers an action with the result; it captures the dependencies it uses, `.run { [api] trigger in … }`. `.merge(…)` does several commands for one action. Give a command an ID with `.cancellable(id:cancelInFlight:)` and stop it with `.cancel(id:)`. A screen's commands are cancelled when its provider is freed, except those marked `.keepsRunningAfterClose()`, such as saving or uploading.
 - **`DefaultStateEquatable`**: conform `State` to it when the screen can start empty, so `initialState` can be left out. It is `Equatable & DefaultInitializable`.
 - **`ViewStateProvider`**: holds the state, runs the updater. Views read state and `trigger` actions; async code uses `triggerAndWait`.
 - **`binding(_:onChange:)`**: a `Binding` for controls that reads state and triggers an action on change: `TextField("Name", text: provider.binding(\.name, onChange: Profile.Action.nameChanged))`.
@@ -356,6 +356,9 @@ import BuildUITesting
     await provider.finish()                      // fails if anything was left unchecked
 }
 ```
+
+Commands that run at the same time, such as a subscription and a load, send their actions in
+whatever order they finish. Test such commands one at a time, so each test knows the order.
 
 A screen that subscribes to something never finishes by itself. Close it first, as the user
 leaving would: subscriptions stop, and commands marked `keepsRunningAfterClose()` run to the end:

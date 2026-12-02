@@ -51,6 +51,7 @@ public struct Command<U: Updater> {
         case run(@Sendable (Trigger<U.Action>) async -> Void)
         case cancel(id: AnyHashable)
         case navigate(U.NavigationAction)
+        case merge([Command])
     }
 
     let work: Work
@@ -66,6 +67,23 @@ public struct Command<U: Updater> {
     /// Runs `operation` in the background. Use the `trigger` it receives to send results back.
     public static func run(_ operation: @escaping @Sendable (Trigger<U.Action>) async -> Void) -> Self {
         Self(work: .run(operation))
+    }
+
+    /// Does several commands, in order: for when one action needs more than one thing done.
+    ///
+    /// ```swift
+    /// case .lastAnswerTapped:
+    ///     return .merge(
+    ///         .cancel(id: "timer"),
+    ///         .navigate(to: .results(score: state.score))
+    ///     )
+    /// ```
+    ///
+    /// Commands that run do so at the same time, so their actions can arrive in any order.
+    /// `cancellable(id:cancelInFlight:)` and `keepsRunningAfterClose()` on a merged command apply
+    /// to each command in it that does not set its own.
+    public static func merge(_ commands: Self...) -> Self {
+        Self(work: .merge(commands))
     }
 
     /// Triggers an action for every element of `stream`, such as a store's `Shared` values or
