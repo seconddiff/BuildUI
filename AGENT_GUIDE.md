@@ -529,7 +529,8 @@ and updaters only ever call its closures.
 
 ### 7.2 Server
 
-One per backend, written once for the app:
+One per backend, written once for the app. In a multi-module app it is its own `Networking`
+module, with `public` types and a `public init` (section 11.1):
 
 ```swift
 import Foundation
@@ -790,6 +791,7 @@ dependencies are the modules it may import: another feature's implementation dep
 | `Gear` (contracts) | `GearRoute`, `GearExit`, `DependencyInterface`s other features use | nothing, or BuildUI for a `DependencyInterface` | anything |
 | `GearImplementation` | `GearFeature`, screens, stores, `liveValue`s | `Gear`, shared modules, other contracts | **the app only** |
 | `QuizKit`-style shared module | models and stores every feature uses | BuildUI | anything |
+| `Networking` | `Server`, public, knowing no feature's types | nothing | implementations only |
 | App target | `AppRoute`, `AppView` | every implementation | nothing |
 
 Compile every module like the app: in each `Package.swift`, give each target
@@ -909,8 +911,8 @@ The app imports every implementation module, including those it only links for l
    one feature: `internal`.
 5. **Shared stores are `DependencyInterface`s** in a shared module, with `liveValue` in its
    implementation module, so features never link the networking code. The data layer (API
-   clients' live values, DTOs, mappers, `Server`) lives in implementation modules; contracts and
-   shared modules hold domain models only.
+   clients' live values, DTOs, mappers) lives in implementation modules; `Server` lives in its own
+   `Networking` module; contracts and shared modules hold domain models only.
 6. **Test each implementation in its own test target**, with `@testable import GearImplementation`.
    A test that checks only `Router`/`FeatureRouter` behaviour tests BuildUI, not the feature: test
    the updaters, and that every route builds:
