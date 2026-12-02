@@ -73,6 +73,7 @@ the one place that knows every screen:
 ```swift
 enum AppRoute: Hashable {
     case results(quizID: Int)
+    case settings
 }
 
 struct AppView: View {
@@ -83,20 +84,32 @@ struct AppView: View {
             QuizView(provider: ViewStateProvider(of: Quiz()) { navigationAction in
                 switch navigationAction {
                 case .showResults(let quizID): router.push(.results(quizID: quizID))
-                case .previousScreen: router.pop()
+                case .previousScreen: router.back()
                 }
             })
-        } destination: { route in
+        } destination: { route, router in   // the router of the stack this screen is in
             switch route {
             case .results(let quizID):
-                ResultsView(provider: ViewStateProvider(of: Results(), initialState: .init(quizID: quizID)) { _ in
-                    router.popToRoot()
+                ResultsView(provider: ViewStateProvider(of: Results(), initialState: .init(quizID: quizID)) { navigationAction in
+                    switch navigationAction {
+                    case .settings: router.present(.settings)
+                    case .previousScreen: router.back()
+                    }
                 })
+            case .settings:
+                SettingsView(provider: ViewStateProvider(of: Settings()) { _ in router.back() })
             }
         }
     }
 }
 ```
+
+| Router call | Does |
+|---|---|
+| `push(_:)` / `pop()` / `popToRoot()` | Moves within the current stack. |
+| `present(_:as:)` | Shows a route in a `.sheet` (default) or `.fullScreenCover`, with its own stack and router. |
+| `dismiss()` | Closes the sheet or cover the router runs in. |
+| `back()` | Pops, or closes the sheet on its first screen. Map `previousScreen` to it, and a screen works the same pushed or presented. |
 
 - Views only know their own provider: `QuizView` never sees the router.
 - Navigation is plain state: `router.path` can be tested, saved, or set from a deep link with `Router(path: [...])`.

@@ -1,8 +1,11 @@
 import SwiftUI
 
-/// A `NavigationStack` driven by a `Router`.
+/// A `NavigationStack` driven by a `Router`, which also shows the router's sheets and full-screen
+/// covers, each with its own stack.
 ///
-/// Give it the root screen, and how to build the screen for each route:
+/// Give it the root screen, and how to build the screen for each route. `destination` also gets
+/// the router of the stack the screen appears in: navigate with that one, so a screen pushed
+/// inside a sheet stays inside the sheet.
 ///
 /// ```swift
 /// struct AppView: View {
@@ -13,12 +16,12 @@ import SwiftUI
 ///             QuizView(provider: ViewStateProvider(of: Quiz()) { navigationAction in
 ///                 switch navigationAction {
 ///                 case .showResults(let quizID): router.push(.results(quizID: quizID))
-///                 case .previousScreen: router.pop()
+///                 case .previousScreen: router.back()
 ///                 }
 ///             })
-///         } destination: { route in
+///         } destination: { route, router in
 ///             switch route {
-///             case .results(let quizID): ResultsView(…)
+///             case .results(let quizID): ResultsView(…)   // navigates with `router`
 ///             case .settings: SettingsView(…)
 ///             }
 ///         }
@@ -28,12 +31,12 @@ import SwiftUI
 public struct RouterStack<Route: Hashable, Root: View, Destination: View>: View {
     @Bindable private var router: Router<Route>
     private let root: Root
-    private let destination: (Route) -> Destination
+    private let destination: (Route, Router<Route>) -> Destination
 
     public init(
         _ router: Router<Route>,
         @ViewBuilder root: () -> Root,
-        @ViewBuilder destination: @escaping (Route) -> Destination
+        @ViewBuilder destination: @escaping (Route, Router<Route>) -> Destination
     ) {
         self.router = router
         self.root = root()
@@ -42,7 +45,41 @@ public struct RouterStack<Route: Hashable, Root: View, Destination: View>: View 
 
     public var body: some View {
         NavigationStack(path: $router.path) {
-            root.navigationDestination(for: Route.self, destination: destination)
+            root.navigationDestination(for: Route.self) { route in
+                destination(route, router)
+            }
         }
+        .sheet(item: presentation(.sheet)) { presented in
+            presentedStack(presented)
+        }
+        #if os(iOS)
+        .fullScreenCover(item: presentation(.fullScreenCover)) { presented in
+            presentedStack(presented)
+        }
+        #else
+        .sheet(item: presentation(.fullScreenCover)) { presented in
+            presentedStack(presented)
+        }
+        #endif
+    }
+
+    /// The router's presentation, if it has this style. Swiping a sheet away sets it to `nil`.
+    private func presentation(_ style: Router<Route>.PresentationStyle) -> Binding<Router<Route>.Presentation?> {
+        Binding(
+            get: { router.presented?.style == style ? router.presented : nil },
+            set: { if $0 == nil, router.presented?.style == style { router.presented = nil } }
+        )
+    }
+
+    /// A new stack for a presented route, run by its own router. Presented stacks can present
+    /// again, so this type contains itself; `AnyView` breaks that loop for the compiler.
+    private func presentedStack(_ presented: Router<Route>.Presentation) -> AnyView {
+        AnyView(
+            RouterStack<Route, Destination, Destination>(presented.router) {
+                destination(presented.route, presented.router)
+            } destination: { route, router in
+                destination(route, router)
+            }
+        )
     }
 }
