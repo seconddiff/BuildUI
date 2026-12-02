@@ -1,5 +1,5 @@
-import Testing
 import BuildUI
+import Testing
 
 struct Counter: Updater {
     struct State: DefaultStateEquatable {

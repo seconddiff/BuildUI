@@ -1,6 +1,6 @@
-import Testing
 import BuildUI
 import BuildUITesting
+import Testing
 
 // MARK: - A store
 

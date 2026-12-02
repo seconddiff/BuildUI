@@ -8,6 +8,8 @@ this guide wins.
 - **Version:** BuildUI 0.3.0. Requires iOS 17 / macOS 14 and Xcode 26 (Swift 6.2).
 - **Products:** `BuildUI` (app target), `BuildUITesting` (test targets only).
 - **A complete, tested example app:** https://github.com/seconddiff/BuildUIExample
+- **Code style:** every Swift file also follows [CODING_STANDARDS.md](CODING_STANDARDS.md): naming,
+  formatting, optionals, errors, concurrency, tests. This guide wins where the two seem to disagree.
 
 ```swift
 .package(url: "https://github.com/seconddiff/BuildUI", from: "0.3.0")
@@ -825,6 +827,7 @@ Check every item:
 - [ ] Saves and uploads use `.keepsRunningAfterClose()`, and the screen cannot be left mid-save.
 - [ ] Every updater has `TestViewModel` tests that end with `finish()` (after `close()` when it listens).
 - [ ] With modules: no module imports another feature's implementation; routes carry only IDs.
+- [ ] The code follows CODING_STANDARDS.md, including its own checklist.
 - [ ] The app builds with no warnings and the tests pass.
 
 ---
@@ -844,7 +847,10 @@ typealias DefaultStateEquatable = Equatable & DefaultInitializable   // State wi
 // Command<U>
 static var none: Self
 static func run(_ operation: @escaping @Sendable (Trigger<U.Action>) async -> Void) -> Self
-static func listen<Element: Sendable>(to stream: AsyncStream<Element>, onEach action: @escaping @Sendable (Element) -> U.Action) -> Self
+static func listen<Element: Sendable>(
+    to stream: AsyncStream<Element>,
+    onEach action: @escaping @Sendable (Element) -> U.Action
+) -> Self
 static func merge(_ commands: Self...) -> Self
 static func cancel(id: some Hashable) -> Self
 static func navigate(to navigationAction: U.NavigationAction) -> Self
@@ -853,7 +859,12 @@ func keepsRunningAfterClose() -> Self
 // Trigger<Action>: await trigger(.action)
 
 // ViewModel<U> (typealias ViewModelOf<U>)
-init(of: U, initialState: U.State, onNavigation: ((U.NavigationAction) -> Void)? = nil, withDependencies: (inout DependencyValues) -> Void = { _ in })
+init(
+    of: U,
+    initialState: U.State,
+    onNavigation: ((U.NavigationAction) -> Void)? = nil,
+    withDependencies: (inout DependencyValues) -> Void = { _ in }
+)
 init(of: U, onNavigation: …, withDependencies: …)                       // when State: DefaultInitializable
 var state: U.State                                                       // also model.someField
 func trigger(_ action: U.Action)
@@ -868,12 +879,22 @@ func onLoad(perform action: @escaping () -> Void) -> some View
 init(path: [Route] = [])
 var path: [Route]
 func push(_ route: Route); func pop(); func popToRoot()
-func present(_ route: Route, as style: PresentationStyle = .sheet, withDependencies: (inout DependencyValues) -> Void = { _ in })
+func present(
+    _ route: Route,
+    as style: PresentationStyle = .sheet,
+    withDependencies: (inout DependencyValues) -> Void = { _ in }
+)
 func dismiss(); func back()
 // RouterStack(router) { root } destination: { route, router in … }
 
 // Dependencies
-protocol DependencyKey: Sendable { static var liveValue: Self; static var testValue: Self; static var previewValue: Self /* = testValue */ }
+protocol DependencyInterface: Sendable {      // declare in a contracts module when others use it
+    static var testValue: Self { get }
+    static var previewValue: Self { get }       // = testValue unless given
+}
+protocol DependencyKey: DependencyInterface {   // the usual dependency: all three values
+    static var liveValue: Self { get }
+}
 @Dependency(Client.self) var client
 // DependencyValues: $0[Client.self] = value
 
@@ -894,8 +915,6 @@ func present(_ route: Route, as style: PresentationStyle = .sheet, withDependenc
 func scope<R, Exit>(_ embed: (R) -> Route, onExit: (Exit) -> Void) -> FeatureRouter<R, Exit>
 func scope<R>(_ embed: (R) -> Route) -> FeatureRouter<R, Never>
 // FeatureStack(feature, root:, path: [] , onExit: = { _ in }, withDependencies: = { _ in })
-protocol DependencyInterface: Sendable { static var testValue: Self; static var previewValue: Self }
-// DependencyKey: DependencyInterface { static var liveValue: Self }
 
 // BuildUITesting: TestViewModel<U> (State: Equatable)
 init(of: U, initialState: U.State, withDependencies: …)                  // trailing closure = dependencies

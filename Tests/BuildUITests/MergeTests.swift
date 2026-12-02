@@ -1,6 +1,6 @@
-import Testing
 import BuildUI
 import BuildUITesting
+import Testing
 
 /// Loads two things at once, and can stop a timer and leave in one action.
 struct Dashboard: Updater {

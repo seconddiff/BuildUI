@@ -1,8 +1,8 @@
+import BuildUI
+import BuildUITesting
 import os
 import SwiftUI
 import Testing
-import BuildUI
-import BuildUITesting
 
 // Edge cases found in review: each test names the behaviour it protects.
 
@@ -82,7 +82,7 @@ struct GreetingInbox: Updater {
 
 @MainActor
 struct EdgeCaseTests {
-    // MARK: Cancellation
+    // MARK: - Cancellation
 
     @Test func triggerAndWaitCancelsTheCommandWhenTheCallerIsCancelled() async {
         let (reports, report) = AsyncStream<Bool>.makeStream()
@@ -107,12 +107,12 @@ struct EdgeCaseTests {
         #expect(await iterator.next() == true)
     }
 
-    // MARK: Router
+    // MARK: - Router
 
-    @Test func aLateDismissFromAReplacedSheetDoesNothing() {
+    @Test func aLateDismissFromAReplacedSheetDoesNothing() throws {
         let root = Router<AppRoute>()
         root.present(.settings)
-        let oldSheet = root.presented!.router
+        let oldSheet = try #require(root.presented).router
         oldSheet.dismiss()
         root.present(.results(quizID: 7))
 
@@ -121,11 +121,11 @@ struct EdgeCaseTests {
         #expect(root.presented?.route == .results(quizID: 7))
     }
 
-    @Test func routerStackBuildsItsRootWithTheRoutersDependencies() {
+    @Test func routerStackBuildsItsRootWithTheRoutersDependencies() throws {
         let root = Router<GearRoute>()
         let scoped = GearDraftStore()
         root.present(.gearName, withDependencies: { $0[GearDraftStore.self] = scoped })
-        let flow = root.presented!.router
+        let flow = try #require(root.presented).router
 
         var seen: GearDraftStore?
         _ = RouterStack(flow) {
@@ -138,7 +138,7 @@ struct EdgeCaseTests {
         #expect(seen === scoped)
     }
 
-    // MARK: Stores
+    // MARK: - Stores
 
     @Test func aStoppedListenerIsRemoved() async {
         let shared = Shared(0)
@@ -162,7 +162,7 @@ struct EdgeCaseTests {
         #expect(events.listenerCount == 0)
     }
 
-    @Test func everyListenerGetsEventsSentFromManyThreadsInTheSameOrder() async {
+    @Test func everyListenerGetsEventsSentFromManyThreadsInTheSameOrder() async throws {
         let events = Broadcast<Int>()
         let first = events.values()
         let second = events.values()
@@ -178,14 +178,14 @@ struct EdgeCaseTests {
         var firstIterator = first.makeAsyncIterator()
         var secondIterator = second.makeAsyncIterator()
         for _ in 0..<500 {
-            firstOrder.append(await firstIterator.next()!)
-            secondOrder.append(await secondIterator.next()!)
+            firstOrder.append(try #require(await firstIterator.next()))
+            secondOrder.append(try #require(await secondIterator.next()))
         }
         #expect(firstOrder == secondOrder)
         #expect(Set(firstOrder) == Set(0..<500))
     }
 
-    // MARK: Dependencies
+    // MARK: - Dependencies
 
     @Test func aBindingRunsWithTheViewModelsDependencies() async {
         let (names, greeted) = AsyncStream<String>.makeStream()
@@ -199,7 +199,7 @@ struct EdgeCaseTests {
         #expect(await iterator.next() == "Ana")
     }
 
-    // MARK: TestViewModel
+    // MARK: - TestViewModel
 
     @Test func twoTriggersThenTwoReceives() async {
         let model = TestViewModel(of: NumberLoader(fetchNumber: {

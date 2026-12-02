@@ -1,5 +1,5 @@
-import Testing
 import BuildUI
+import Testing
 
 /// A profile form with a text field, a toggle and a dismissible error alert.
 struct Profile: Updater {

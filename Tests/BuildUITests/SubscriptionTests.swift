@@ -1,6 +1,6 @@
-import Testing
 import BuildUI
 import BuildUITesting
+import Testing
 
 /// A source of events that lasts as long as someone listens, such as a chat connection.
 struct MessageClient: DependencyKey {

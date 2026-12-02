@@ -1,5 +1,5 @@
-import Testing
 import BuildUI
+import Testing
 
 /// Search-as-you-type: each keystroke starts a slow search.
 struct Search: Updater {

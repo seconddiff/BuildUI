@@ -1,5 +1,5 @@
-import Testing
 import BuildUI
+import Testing
 
 /// A quiz that saves, then asks to show the results. It never knows what the results screen is.
 struct Quiz: Updater {

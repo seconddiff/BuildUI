@@ -1,6 +1,6 @@
+import BuildUI
 import SwiftUI
 import Testing
-import BuildUI
 
 // MARK: - A feature, as its contracts module would declare it
 
@@ -88,29 +88,29 @@ struct FeatureTests {
     private func productsScreen(
         in router: Router<HostRoute>,
         onExit: @escaping (ShopExit) -> Void = { _ in }
-    ) -> ViewModelOf<Products> {
+    ) throws -> ViewModelOf<Products> {
         var model: ViewModelOf<Products>?
         _ = ShopFeature { model = $0 }
             .view(for: .products, router: router.scope(HostRoute.shop, onExit: onExit))
-        return model!
+        return try #require(model)
     }
 
-    @Test func pushesAreWrappedInTheHostsRoute() async {
+    @Test func pushesAreWrappedInTheHostsRoute() async throws {
         let router = Router<HostRoute>()
-        let model = productsScreen(in: router)
+        let model = try productsScreen(in: router)
 
         await model.triggerAndWait(.productTapped(7))
 
         #expect(router.path == [.shop(.product(id: 7))])
     }
 
-    @Test func presentingOpensTheFeaturesRouteWithItsDependencies() async {
+    @Test func presentingOpensTheFeaturesRouteWithItsDependencies() async throws {
         let router = Router<HostRoute>()
-        let model = productsScreen(in: router)
+        let model = try productsScreen(in: router)
 
         await model.triggerAndWait(.checkoutTapped)
 
-        let presented = try! #require(router.presented)
+        let presented = try #require(router.presented)
         #expect(presented.route == .shop(.checkout))
         #expect(presented.style == .sheet)
         let scoped = presented.router.withDependencies { Dependency(CartStore.self).wrappedValue }
@@ -124,10 +124,10 @@ struct FeatureTests {
         #expect(router.presented?.style == .fullScreenCover)
     }
 
-    @Test func exitsGoToTheHost() async {
+    @Test func exitsGoToTheHost() async throws {
         let router = Router<HostRoute>()
         var exits: [ShopExit] = []
-        let model = productsScreen(in: router) { exit in
+        let model = try productsScreen(in: router) { exit in
             exits.append(exit)
             router.push(.signIn)
         }
@@ -138,10 +138,10 @@ struct FeatureTests {
         #expect(router.path == [.signIn])
     }
 
-    @Test func backPopsThenClosesTheSheet() {
+    @Test func backPopsThenClosesTheSheet() throws {
         let root = Router<HostRoute>()
         root.scope(HostRoute.shop).present(.checkout)
-        let sheet = root.presented!.router
+        let sheet = try #require(root.presented).router
         let feature = sheet.scope(HostRoute.shop)
 
         feature.push(.product(id: 1))
@@ -153,14 +153,14 @@ struct FeatureTests {
         #expect(root.presented == nil)
     }
 
-    @Test func popAndDismissReachTheHostsRouter() {
+    @Test func popAndDismissReachTheHostsRouter() throws {
         let root = Router<HostRoute>(path: [.shop(.products), .shop(.product(id: 1))])
         let feature = root.scope(HostRoute.shop)
         feature.pop()
         #expect(root.path == [.shop(.products)])
 
         feature.present(.checkout)
-        root.presented!.router.scope(HostRoute.shop).dismiss()
+        try #require(root.presented).router.scope(HostRoute.shop).dismiss()
         #expect(root.presented == nil)
     }
 

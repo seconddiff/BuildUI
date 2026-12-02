@@ -1,6 +1,6 @@
-import Testing
 import BuildUI
 import BuildUITesting
+import Testing
 
 /// A dependency used inside a command: something slow, such as an API.
 struct Greeter: DependencyKey {

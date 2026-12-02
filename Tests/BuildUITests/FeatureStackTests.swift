@@ -1,6 +1,6 @@
+import BuildUI
 import SwiftUI
 import Testing
-import BuildUI
 
 /// Records what each screen it builds sees: its route, its router, and the cart store it gets.
 struct ProbeFeature: Feature {

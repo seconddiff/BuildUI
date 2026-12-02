@@ -1,5 +1,5 @@
-import os
 import BuildUI
+import os
 import Testing
 
 /// Tests an updater step by step, and fails the test if anything happens that the test did not

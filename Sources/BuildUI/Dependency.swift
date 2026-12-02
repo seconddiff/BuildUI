@@ -89,6 +89,7 @@ public protocol DependencyInterface: Sendable {
 }
 
 extension DependencyInterface {
+    /// `testValue`, unless the dependency gives previews their own value.
     public static var previewValue: Self { testValue }
 }
 
@@ -122,6 +123,7 @@ extension DependencyInterface {
 public struct Dependency<Value: DependencyInterface>: Sendable {
     public init(_ key: Value.Type) {}
 
+    /// The value for the code running now: see `DependencyValues`.
     public var wrappedValue: Value {
         DependencyValues.current[Value.self]
     }

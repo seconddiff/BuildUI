@@ -1,7 +1,7 @@
-import SwiftUI
-import Testing
 import BuildUI
 import BuildUITesting
+import SwiftUI
+import Testing
 
 // The README's examples, as a user would paste them into a new Xcode 26 app.
 

@@ -1,6 +1,6 @@
+import BuildUI
 import SwiftUI
 import Testing
-import BuildUI
 
 enum AppRoute: Hashable {
     case results(quizID: Int)
@@ -63,7 +63,7 @@ struct RouterTests {
         _ = stack.body
     }
 
-    // MARK: Sheets and full-screen covers
+    // MARK: - Sheets and full-screen covers
 
     @Test func presentShowsTheRouteInItsOwnStack() {
         let router = Router<AppRoute>()
@@ -75,10 +75,10 @@ struct RouterTests {
         #expect(router.path.isEmpty)
     }
 
-    @Test func pushInsideASheetStaysInTheSheet() {
+    @Test func pushInsideASheetStaysInTheSheet() throws {
         let router = Router<AppRoute>()
         router.present(.settings, as: .fullScreenCover)
-        let sheetRouter = router.presented!.router
+        let sheetRouter = try #require(router.presented).router
 
         sheetRouter.push(.results(quizID: 7))
 
@@ -86,11 +86,11 @@ struct RouterTests {
         #expect(router.path.isEmpty)
     }
 
-    @Test func dismissClosesTheSheetItRunsIn() {
+    @Test func dismissClosesTheSheetItRunsIn() throws {
         let router = Router<AppRoute>()
         router.present(.settings)
 
-        router.presented!.router.dismiss()
+        try #require(router.presented).router.dismiss()
 
         #expect(router.presented == nil)
     }
@@ -101,10 +101,10 @@ struct RouterTests {
         #expect(router.path == [.settings])
     }
 
-    @Test func backPopsFirstThenClosesTheSheet() {
+    @Test func backPopsFirstThenClosesTheSheet() throws {
         let router = Router<AppRoute>()
         router.present(.settings)
-        let sheetRouter = router.presented!.router
+        let sheetRouter = try #require(router.presented).router
         sheetRouter.push(.results(quizID: 7))
 
         sheetRouter.back()
@@ -115,19 +115,19 @@ struct RouterTests {
         #expect(router.presented == nil)
     }
 
-    @Test func aSheetCanPresentAnotherSheet() {
+    @Test func aSheetCanPresentAnotherSheet() throws {
         let router = Router<AppRoute>()
         router.present(.settings)
-        let sheetRouter = router.presented!.router
+        let sheetRouter = try #require(router.presented).router
 
         sheetRouter.present(.results(quizID: 7))
-        sheetRouter.presented!.router.back()
+        try #require(sheetRouter.presented).router.back()
 
         #expect(sheetRouter.presented == nil)
         #expect(router.presented != nil)
     }
 
-    @Test func theSameScreenWorksPushedOrPresented() {
+    @Test func theSameScreenWorksPushedOrPresented() throws {
         // `previousScreen` mapped to `back()` closes a sheet, or pops a pushed screen.
         func quiz(_ router: Router<AppRoute>) -> ViewModelOf<Quiz> {
             ViewModel(of: Quiz()) { navigationAction in
@@ -144,7 +144,7 @@ struct RouterTests {
 
         let root = Router<AppRoute>()
         root.present(.settings)
-        quiz(root.presented!.router).trigger(.closeTapped)
+        quiz(try #require(root.presented).router).trigger(.closeTapped)
         #expect(root.presented == nil)
     }
 }

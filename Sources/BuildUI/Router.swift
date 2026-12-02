@@ -35,10 +35,12 @@ public final class Router<Route: Hashable> {
     public struct Presentation: Identifiable {
         /// The first screen of the presented stack.
         public let route: Route
+        /// A sheet or a full-screen cover.
         public let style: PresentationStyle
         /// The router of the presented stack.
         public let router: Router<Route>
 
+        /// Its router's identity: a new presentation of the same route is a new sheet.
         public var id: ObjectIdentifier { ObjectIdentifier(router) }
     }
 

@@ -5,9 +5,15 @@ A small, unidirectional architecture for SwiftUI, inspired by The Composable Arc
 See it in a real app: [BuildUIExample](https://github.com/seconddiff/BuildUIExample), a small quiz
 app that uses every piece below, with unit and UI tests.
 
-Building with an AI agent? Point it at [AGENT_GUIDE.md](AGENT_GUIDE.md): the rules, templates and
-checklist for building with BuildUI, written for agents. For example, add this line to your app's
-`AGENTS.md` or `CLAUDE.md`: "Follow https://github.com/seconddiff/BuildUI/blob/main/AGENT_GUIDE.md".
+Building with an AI agent? Point it at [AGENT_GUIDE.md](AGENT_GUIDE.md), the rules, templates and
+checklist for building with BuildUI, and [CODING_STANDARDS.md](CODING_STANDARDS.md), how the Swift
+code itself looks. Both are written for agents and people alike. For example, add these lines to
+your app's `AGENTS.md` or `CLAUDE.md`:
+
+```
+Follow https://github.com/seconddiff/BuildUI/blob/main/AGENT_GUIDE.md
+Follow https://github.com/seconddiff/BuildUI/blob/main/CODING_STANDARDS.md
+```
 
 ```swift
 struct Counter: Updater {
@@ -547,8 +553,8 @@ Add the `BuildUITesting` library to your test target, and test an updater step b
 not describe fails it.
 
 ```swift
-import Testing
 import BuildUITesting
+import Testing
 
 @MainActor @Test func savingShowsResults() async {
     let model = TestViewModel(of: Quiz()) {

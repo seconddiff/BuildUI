@@ -180,6 +180,8 @@ public struct Command<U: Updater> {
 public struct Trigger<Action>: Sendable {
     let trigger: @MainActor @Sendable (Action) -> Void
 
+    /// Sends `action` to the screen, as `await trigger(.loaded(items))`. Does nothing once the
+    /// command has been cancelled, so a stopped command never changes the screen.
     public func callAsFunction(_ action: Action) {
         guard !Task.isCancelled else { return }
         trigger(action)

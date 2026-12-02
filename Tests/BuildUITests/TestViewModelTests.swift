@@ -1,10 +1,10 @@
-import Testing
 import BuildUI
 import BuildUITesting
+import Testing
 
 @MainActor
 struct TestViewModelTests {
-    // MARK: Passing tests: how you would use it
+    // MARK: - Passing tests: how you would use it
 
     @Test func checksEachStateChange() async {
         let model = TestViewModel(of: Counter())
@@ -48,7 +48,7 @@ struct TestViewModelTests {
         await model.finish()   // fails if the "a" result had arrived
     }
 
-    // MARK: Failing tests: it catches what the test did not expect
+    // MARK: - Failing tests: it catches what the test did not expect
 
     @Test func catchesAWrongStateChange() async {
         let model = TestViewModel(of: Counter())
@@ -96,7 +96,7 @@ struct TestViewModelTests {
         }
     }
 
-    // MARK: close()
+    // MARK: - close()
 
     @Test func closeStopsASubscriptionSoTheTestCanFinish() async {
         let (messages, send) = AsyncStream<String>.makeStream()

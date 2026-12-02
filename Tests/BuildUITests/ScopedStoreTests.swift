@@ -1,5 +1,5 @@
-import Testing
 import BuildUI
+import Testing
 
 // MARK: - A scoped store for a two-step "create gear" flow
 
@@ -77,10 +77,10 @@ private func draftStore(in router: Router<GearRoute>) -> GearDraftStore {
 
 @MainActor
 struct ScopedStoreTests {
-    @Test func screensInTheFlowShareOneStore() async {
+    @Test func screensInTheFlowShareOneStore() async throws {
         let root = Router<GearRoute>()
         root.present(.gearName, withDependencies: { $0[GearDraftStore.self] = GearDraftStore() })
-        let flow = root.presented!.router
+        let flow = try #require(root.presented).router
 
         // How RouterStack builds the two screens of the sheet.
         let nameStep = flow.withDependencies { ViewModel(of: GearNameStep()) }
@@ -96,37 +96,37 @@ struct ScopedStoreTests {
         #expect(limitsStep.title == "Limits for Trail shoes")
     }
 
-    @Test func screensOutsideTheFlowNeverSeeIt() {
+    @Test func screensOutsideTheFlowNeverSeeIt() throws {
         let root = Router<GearRoute>()
         let scoped = GearDraftStore()
         root.present(.gearName, withDependencies: { $0[GearDraftStore.self] = scoped })
 
-        #expect(draftStore(in: root.presented!.router) === scoped)
+        #expect(draftStore(in: try #require(root.presented).router) === scoped)
         #expect(draftStore(in: root) !== scoped)
     }
 
-    @Test func eachTimeTheFlowOpensItGetsAFreshStore() {
+    @Test func eachTimeTheFlowOpensItGetsAFreshStore() throws {
         let root = Router<GearRoute>()
         root.present(.gearName, withDependencies: { $0[GearDraftStore.self] = GearDraftStore() })
-        let first = draftStore(in: root.presented!.router)
-        root.presented!.router.dismiss()
+        let first = draftStore(in: try #require(root.presented).router)
+        try #require(root.presented).router.dismiss()
 
         root.present(.gearName, withDependencies: { $0[GearDraftStore.self] = GearDraftStore() })
-        #expect(draftStore(in: root.presented!.router) !== first)
+        #expect(draftStore(in: try #require(root.presented).router) !== first)
     }
 
-    @Test func sheetsOpenedInsideTheFlowShareItToo() {
+    @Test func sheetsOpenedInsideTheFlowShareItToo() throws {
         let root = Router<GearRoute>()
         let scoped = GearDraftStore()
         root.present(.gearName, withDependencies: { $0[GearDraftStore.self] = scoped })
 
-        let flow = root.presented!.router
+        let flow = try #require(root.presented).router
         flow.present(.gearLimits)
 
-        #expect(draftStore(in: flow.presented!.router) === scoped)
+        #expect(draftStore(in: try #require(flow.presented).router) === scoped)
     }
 
-    @Test func closingTheFlowFreesTheStore() {
+    @Test func closingTheFlowFreesTheStore() throws {
         let root = Router<GearRoute>()
         weak var scoped: GearDraftStore?
         do {
@@ -136,7 +136,7 @@ struct ScopedStoreTests {
         }
         #expect(scoped != nil)
 
-        root.presented!.router.dismiss()
+        try #require(root.presented).router.dismiss()
 
         #expect(scoped == nil)
     }

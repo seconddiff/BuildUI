@@ -1,6 +1,6 @@
-import Testing
 import BuildUI
 import BuildUITesting
+import Testing
 
 /// A client with a synchronous call and a stream: neither needs `await` to start.
 struct Tracker: DependencyKey {
