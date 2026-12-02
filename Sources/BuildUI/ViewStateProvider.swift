@@ -2,6 +2,9 @@ import Observation
 
 /// Holds a screen's state and runs its updater. The view reads from it and triggers actions on it.
 ///
+/// Views hold it in `@State`, so it survives SwiftUI rebuilding the view: with `let`, a pushed
+/// screen gets a new, empty provider whenever the navigation stack changes.
+///
 /// ```swift
 /// struct CounterView: View {
 ///     @State var provider: ViewStateProviderOf<Counter>

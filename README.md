@@ -32,6 +32,10 @@ CounterView(provider: ViewStateProvider(of: Counter()))
 CounterView(provider: ViewStateProvider(of: Counter(), initialState: .init(count: 99)))  // e.g. previews
 ```
 
+Hold the provider in `@State`. SwiftUI rebuilds views often, such as a pushed screen whenever the
+navigation stack changes, and each rebuild creates a new provider; `@State` keeps the first one for
+as long as the screen is shown. With `let`, a screen loses its state when the user goes back to it.
+
 - **`Updater`**: a screen's `State`, its `Action`s, and `update(_:with:)`, the only place state changes.
 - **`Command`**: async work returned by `update(_:with:)`. `.run { trigger in … }` does the work and triggers an action with the result; it captures the dependencies it uses, `.run { [api] trigger in … }`. `.merge(…)` does several commands for one action. Give a command an ID with `.cancellable(id:cancelInFlight:)` and stop it with `.cancel(id:)`. A screen's commands are cancelled when its provider is freed, except those marked `.keepsRunningAfterClose()`, such as saving or uploading.
 - **`DefaultStateEquatable`**: conform `State` to it when the screen can start empty, so `initialState` can be left out. It is `Equatable & DefaultInitializable`.

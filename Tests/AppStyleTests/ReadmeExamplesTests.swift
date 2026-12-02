@@ -28,7 +28,7 @@ struct Counter: Updater {
 }
 
 struct CounterView: View {
-    let provider: ViewStateProviderOf<Counter>
+    @State var provider: ViewStateProviderOf<Counter>
 
     var body: some View {
         Text("\(provider.count)")
