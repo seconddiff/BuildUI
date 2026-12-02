@@ -36,6 +36,8 @@ struct Upload: Updater {
     }
 }
 
+private struct PrivateClient {}
+
 /// Uses a dependency in `update`, through a binding.
 struct NameTag: Updater {
     struct State: DefaultStateEquatable {
@@ -226,6 +228,13 @@ struct EdgeCaseTests {
             return issue.description.contains("IDGenerator")
         }
         #expect(reports.withLock { $0 } == 1)
+    }
+
+    @Test func missingDependenciesAreNamedSoTheNameCanBePasted() {
+        enum Feature { struct Client {} }
+        #expect(DependencyValues.name(of: Greeter.self) == "BuildUITests.Greeter")
+        #expect(DependencyValues.name(of: PrivateClient.self) == "PrivateClient")
+        #expect(DependencyValues.name(of: Feature.Client.self) == "Client")   // local: short name
     }
 
     @Test func catchesAReceiveThatNeverArrives() async {

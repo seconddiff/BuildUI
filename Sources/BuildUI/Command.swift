@@ -7,7 +7,7 @@
 /// ```swift
 /// case .loadTapped:
 ///     state.isLoading = true
-///     return .run { trigger in
+///     return .run { [api] trigger in   // capture the dependencies the command uses
 ///         let number = await api.fetchNumber()
 ///         await trigger(.numberLoaded(number))
 ///     }
@@ -112,7 +112,7 @@ public struct Command<U: Updater> {
     /// ```swift
     /// case .queryChanged(let query):
     ///     state.query = query
-    ///     return .run { trigger in
+    ///     return .run { [api] trigger in
     ///         try? await Task.sleep(for: .milliseconds(300))   // debounce; a newer search cancels it
     ///         await trigger(.resultsLoaded(await api.search(query)))
     ///     }
@@ -131,7 +131,7 @@ public struct Command<U: Updater> {
     /// ```swift
     /// case .saveTapped:
     ///     state.isSaving = true
-    ///     return .run { trigger in
+    ///     return .run { [api] trigger in
     ///         await api.save(draft)
     ///         await trigger(.saved)
     ///     }

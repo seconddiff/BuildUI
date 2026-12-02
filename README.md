@@ -53,7 +53,7 @@ struct Quiz: Updater {
         switch action {
         case .saveTapped:
             state.isSaving = true
-            return .run { trigger in
+            return .run { [api] trigger in
                 let quizID = await api.save()
                 await trigger(.saved(quizID: quizID))
             }
@@ -136,7 +136,7 @@ struct Quiz: Updater {
         switch action {
         case .saveTapped:
             let answer = state.answer
-            return .run { trigger in
+            return .run { [quizClient] trigger in
                 let quizID = await quizClient.save(answer)
                 await trigger(.saved(quizID: quizID))
             }
@@ -147,6 +147,10 @@ struct Quiz: Updater {
 
 ViewStateProvider(of: Quiz())   // live values
 ```
+
+Updaters run on the main actor and commands run off it, so a command captures the dependencies it
+uses, as `[quizClient]` does above. Without the capture, calling a dependency without `await`
+inside `.run`, such as `analytics.track("saved")`, does not compile.
 
 Replace a dependency for one provider, such as in a preview:
 
@@ -219,6 +223,10 @@ final class QuizStore: DependencyKey {
 }
 ```
 
+In an app whose code is on the main actor by default, as new Xcode 26 apps are, mark the types a
+`liveValue` is built from `nonisolated`, such as `nonisolated struct QuizAPI`. Dependencies are
+created off the main actor.
+
 A screen listens with a subscription; another just calls the store:
 
 ```swift
@@ -230,7 +238,7 @@ case .appeared:
 // QuizEditor
 case .saveTapped:
     let title = state.title
-    return .run { trigger in
+    return .run { [quizStore] trigger in
         _ = await quizStore.add(title: title)
         await trigger(.saved)
     }

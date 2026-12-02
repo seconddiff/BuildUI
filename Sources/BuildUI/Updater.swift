@@ -29,7 +29,9 @@
 /// ```
 ///
 /// Updaters run on the main actor, where SwiftUI runs, so they compile the same in apps whose
-/// code is on the main actor by default.
+/// code is on the main actor by default. Commands run off it: capture the dependencies a command
+/// uses, `.run { [api] trigger in … }`. Tests that call `update(_:with:)` directly need
+/// `@MainActor`.
 @MainActor
 public protocol Updater {
     /// Everything the view needs to render.

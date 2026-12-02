@@ -66,9 +66,9 @@ public struct RouterStack<Route: Hashable, Root: View, Destination: View>: View 
         #endif
     }
 
-    /// The router's presentation, if it has this style. Swiping a sheet away sets it to `nil`,
-    /// which only closes the presentation that was showing: if the app has already replaced it
-    /// with another one, that one stays.
+    /// The router's presentation, if it has this style. Swiping a sheet away sets it to `nil`.
+    /// A binding only clears the presentation it was showing, so a sheet being swiped away never
+    /// clears a full-screen cover the app presented in its place, or the other way around.
     private func presentation(_ style: Router<Route>.PresentationStyle) -> Binding<Router<Route>.Presentation?> {
         let showing = router.presented?.style == style ? router.presented?.id : nil
         return Binding(

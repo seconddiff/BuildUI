@@ -66,7 +66,7 @@ struct Quiz: Updater {
         case .saveTapped:
             state.isSaving = true
             let answer = state.answer
-            return .run { trigger in
+            return .run { [quizClient] trigger in
                 let quizID = await quizClient.save(answer)
                 await trigger(.saved(quizID: quizID))
             }
@@ -82,15 +82,28 @@ struct QuizItem: Equatable, Sendable {
     let title: String
 }
 
+/// The app's own API type, which a `liveValue` is built from: `nonisolated`, as the README says.
+nonisolated struct QuizAPI {
+    var save: @Sendable (String) async -> Int
+
+    static let live = QuizAPI(save: { _ in Int.random(in: 1...100) })
+    static let test = QuizAPI(save: { _ in 0 })
+}
+
 final class QuizStore: DependencyKey {
     let quizzes = Shared<[QuizItem]>([])
+    let api: QuizAPI
+
+    init(api: QuizAPI) {
+        self.api = api
+    }
 
     func add(title: String) {
         quizzes.update { $0.append(QuizItem(id: $0.count, title: title)) }
     }
 
-    static let liveValue = QuizStore()
-    static let testValue = QuizStore()
+    static let liveValue = QuizStore(api: .live)
+    static let testValue = QuizStore(api: .test)
 }
 
 struct QuizList: Updater {
@@ -153,7 +166,7 @@ struct ReadmeExamplesTests {
     }
 
     @Test func listFollowsTheStore() async {
-        let store = QuizStore()
+        let store = QuizStore(api: .test)
         let list = TestViewStateProvider(of: QuizList()) { $0[QuizStore.self] = store }
         await list.trigger(.appeared)
         await list.receive(.quizzesChanged([]))

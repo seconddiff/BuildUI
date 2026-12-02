@@ -34,7 +34,7 @@ import Foundation
 /// }
 ///
 /// case .playTapped:
-///     return .run { _ in await audioClient.play(url) }
+///     return .run { [audioClient] _ in await audioClient.play(url) }
 ///         .cancellable(id: "audio", cancelInFlight: true)
 /// ```
 public protocol DependencyKey: Sendable {
@@ -73,7 +73,7 @@ extension DependencyKey {
 ///         switch action {
 ///         case .saveTapped:
 ///             let answer = state.answer
-///             return .run { trigger in
+///             return .run { [quizClient] trigger in
 ///                 let quizID = await quizClient.save(answer)
 ///                 await trigger(.saved(quizID: quizID))
 ///             }
@@ -82,6 +82,10 @@ extension DependencyKey {
 ///     }
 /// }
 /// ```
+///
+/// Updaters run on the main actor and commands run off it, so capture the dependencies a command
+/// uses, as `[quizClient]` does above. Without it, a dependency used without `await` inside
+/// `.run` does not compile.
 ///
 /// The value comes from the provider running the updater: `liveValue` in the app, `previewValue`
 /// in Xcode Previews, or whatever a test or `withDependencies` put in its place.
@@ -136,6 +140,13 @@ public struct DependencyValues: Sendable {
         DependencyValues(context: .test(reportMissingOverride: reportMissingOverride))
     }
 
+    /// A dependency's name for messages: the full name, such as `Feature.Client`, or the short one
+    /// for private and local types, whose full name cannot be written in code.
+    package static func name(of key: Any.Type) -> String {
+        let fullName = String(reflecting: key)
+        return fullName.contains("(unknown context") ? String(describing: key) : fullName
+    }
+
     /// The value of a dependency: the replacement if there is one, otherwise the value for where
     /// the code runs: `liveValue` in the app, `previewValue` in Xcode Previews, and in a test,
     /// `testValue` after failing the test.
@@ -150,7 +161,7 @@ public struct DependencyValues: Sendable {
             case .preview:
                 return Key.previewValue
             case .test(let reportMissingOverride):
-                reportMissingOverride(String(reflecting: Key.self))   // the full name: Feature.Client
+                reportMissingOverride(Self.name(of: Key.self))
                 return Key.testValue
             }
         }
