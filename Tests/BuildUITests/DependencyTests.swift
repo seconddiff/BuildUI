@@ -7,6 +7,7 @@ struct Greeter: DependencyKey {
     var greet: @Sendable (String) async -> String
 
     static let liveValue = Greeter(greet: { "Hello, \($0)!" })
+    static let testValue = Greeter(greet: { _ in "test greeting" })
 }
 
 /// A dependency used straight in `update`: something quick, such as an ID generator.
@@ -14,6 +15,7 @@ struct IDGenerator: DependencyKey {
     var next: @Sendable () -> Int
 
     static let liveValue = IDGenerator(next: { Int.random(in: 1...1_000_000) })
+    static let testValue = IDGenerator(next: { 0 })
 }
 
 struct Welcome: Updater {
@@ -102,11 +104,11 @@ struct DependencyTests {
     @Test func testProviderFailsWhenADependencyWasNotReplaced() async {
         let provider = TestViewStateProvider(of: Welcome())   // IDGenerator not replaced
         await withKnownIssue {
-            await provider.trigger(.appeared)
+            await provider.trigger(.appeared) {
+                $0.visitID = 0   // testValue ran, not the live random ID
+            }
         } matching: { issue in
-            // The missing replacement, and the random live ID the test could not expect.
             issue.description.contains("IDGenerator, which the test did not replace")
-                || issue.description.contains("is not what the test expected")
         }
     }
 
@@ -114,8 +116,8 @@ struct DependencyTests {
         let provider = TestViewStateProvider(of: Welcome())   // Greeter not replaced
         await withKnownIssue {
             await provider.trigger(.welcomeTapped(name: "Ann"))
-            await provider.receive(.welcomed("Hello, Ann!")) {
-                $0.message = "Hello, Ann!"
+            await provider.receive(.welcomed("test greeting")) {   // testValue ran, not the live one
+                $0.message = "test greeting"
             }
         } matching: { issue in
             issue.description.contains("Greeter, which the test did not replace")

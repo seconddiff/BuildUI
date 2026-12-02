@@ -1,13 +1,14 @@
 /// A type that can be used as a dependency with `@Dependency`.
 ///
-/// The type is its own key: give it the value the app uses, and updaters can read it without
-/// anyone passing it in.
+/// The type is its own key: give it the value the app uses, and a harmless value for tests.
+/// Updaters can then read it without anyone passing it in.
 ///
 /// ```swift
 /// struct QuizClient: DependencyKey {
 ///     var save: @Sendable (Int) async -> Int
 ///
 ///     static let liveValue = QuizClient(save: { answer in await API.save(answer) })
+///     static let testValue = QuizClient(save: { _ in 0 })
 /// }
 /// ```
 ///
@@ -27,6 +28,7 @@
 /// struct AudioClient: DependencyKey {
 ///     var play: @Sendable (URL) async -> Void   // creates a player, stops it when cancelled
 ///     static let liveValue = AudioClient(play: { url in … })
+///     static let testValue = AudioClient(play: { _ in })
 /// }
 ///
 /// case .playTapped:
@@ -36,6 +38,12 @@
 public protocol DependencyKey: Sendable {
     /// The value the app uses.
     static var liveValue: Self { get }
+
+    /// A value that does nothing real, such as returning a fixed result.
+    ///
+    /// Tests replace the dependencies they use. When a test forgets one, it fails, and this value
+    /// runs in its place, so a test never reaches a live service.
+    static var testValue: Self { get }
 }
 
 /// Reads a dependency in an updater.
@@ -93,13 +101,17 @@ public struct DependencyValues: Sendable {
         return values
     }
 
-    /// The value of a dependency: the override if there is one, otherwise the live value.
+    /// The value of a dependency: the replacement if there is one, otherwise the live value, or
+    /// in a test, `testValue` after failing the test.
     public subscript<Key: DependencyKey>(key: Key.Type) -> Key {
         get {
             if let value = overrides[ObjectIdentifier(key)] as? Key {
                 return value
             }
-            reportMissingOverride?(String(describing: Key.self))
+            if let reportMissingOverride {
+                reportMissingOverride(String(describing: Key.self))
+                return Key.testValue
+            }
             return Key.liveValue
         }
         set {

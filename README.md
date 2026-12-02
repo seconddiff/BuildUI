@@ -118,14 +118,15 @@ struct AppView: View {
 
 ## Dependencies
 
-A dependency is its own key: conform it to `DependencyKey` and give the value the app uses.
-Updaters read it with `@Dependency`, so nobody has to pass it in.
+A dependency is its own key: conform it to `DependencyKey`, and give the value the app uses and a
+harmless value for tests. Updaters read it with `@Dependency`, so nobody has to pass it in.
 
 ```swift
 struct QuizClient: DependencyKey {
     var save: @Sendable (Int) async -> Int
 
     static let liveValue = QuizClient(save: { answer in await API.save(answer) })
+    static let testValue = QuizClient(save: { _ in 0 })
 }
 
 struct Quiz: Updater {
@@ -154,7 +155,8 @@ ViewStateProvider(of: Quiz(), withDependencies: { $0[QuizClient.self] = .preview
 ```
 
 In tests, replace every dependency the test uses. One that is used without being replaced fails
-the test, at the line that created the test provider:
+the test, at the line that created the test provider, and its `testValue` runs instead, so a test
+never reaches a live service:
 
 ```swift
 let provider = TestViewStateProvider(of: Quiz()) {
