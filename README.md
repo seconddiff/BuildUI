@@ -116,6 +116,55 @@ struct AppView: View {
 - Screens that do not navigate leave `NavigationAction` out; `.navigate(to:)` then cannot be called.
 - Previews and tests leave `onNavigation` out, or pass a closure that records what was asked for.
 
+## Dependencies
+
+A dependency is its own key: conform it to `DependencyKey` and give the value the app uses.
+Updaters read it with `@Dependency`, so nobody has to pass it in.
+
+```swift
+struct QuizClient: DependencyKey {
+    var save: @Sendable (Int) async -> Int
+
+    static let liveValue = QuizClient(save: { answer in await API.save(answer) })
+}
+
+struct Quiz: Updater {
+    @Dependency(QuizClient.self) var quizClient
+
+    func update(_ state: inout State, with action: Action) -> Command<Self> {
+        switch action {
+        case .saveTapped:
+            let answer = state.answer
+            return .run { trigger in
+                let quizID = await quizClient.save(answer)
+                await trigger(.saved(quizID: quizID))
+            }
+        …
+        }
+    }
+}
+
+ViewStateProvider(of: Quiz())   // live values
+```
+
+Replace a dependency for one provider, such as in a preview:
+
+```swift
+ViewStateProvider(of: Quiz(), withDependencies: { $0[QuizClient.self] = .preview })
+```
+
+In tests, replace every dependency the test uses. One that is used without being replaced fails
+the test, at the line that created the test provider:
+
+```swift
+let provider = TestViewStateProvider(of: Quiz()) {
+    $0[QuizClient.self] = QuizClient(save: { _ in 7 })
+}
+```
+
+Each provider keeps the dependencies it was created with, and runs `update` and every command
+with them, so replacements never leak from one provider or test to another.
+
 ## Testing
 
 Add the `BuildUITesting` library to your test target, and test an updater step by step with

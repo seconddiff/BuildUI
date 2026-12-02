@@ -33,6 +33,9 @@ public final class ViewStateProvider<U: Updater> {
 
     private let updater: U
 
+    /// The dependencies `update` and every command run with. Taken when the provider is created.
+    @ObservationIgnored private let dependencies: DependencyValues
+
     /// Handles the updater's `.navigate(to:)` commands. Usually set by a router.
     @ObservationIgnored package var onNavigation: ((U.NavigationAction) -> Void)?
 
@@ -58,15 +61,32 @@ public final class ViewStateProvider<U: Updater> {
     ///
     /// When `State` is `DefaultInitializable`, `initialState` can be left out.
     ///
-    /// - Parameter onNavigation: Called with every `NavigationAction` the updater asks for. Leave
-    ///   it out for screens that do not navigate, and in previews; navigation is then ignored.
-    public init(
+    /// - Parameters:
+    ///   - onNavigation: Called with every `NavigationAction` the updater asks for. Leave it out
+    ///     for screens that do not navigate, and in previews; navigation is then ignored.
+    ///   - withDependencies: Replaces dependencies for this provider only, such as in a preview:
+    ///     `withDependencies: { $0[QuizClient.self] = .preview }`. Leave it out to use live values.
+    public convenience init(
         of updater: U,
         initialState: U.State,
+        onNavigation: ((U.NavigationAction) -> Void)? = nil,
+        withDependencies changeDependencies: (inout DependencyValues) -> Void = { _ in }
+    ) {
+        var dependencies = DependencyValues.current
+        changeDependencies(&dependencies)
+        self.init(of: updater, initialState: initialState, dependencies: dependencies, onNavigation: onNavigation)
+    }
+
+    /// Creates a provider with exactly these dependencies. Used by `TestViewStateProvider`.
+    package init(
+        of updater: U,
+        initialState: U.State,
+        dependencies: DependencyValues,
         onNavigation: ((U.NavigationAction) -> Void)? = nil
     ) {
         self.updater = updater
         self.state = initialState
+        self.dependencies = dependencies
         self.onNavigation = onNavigation
     }
 
@@ -112,7 +132,9 @@ public final class ViewStateProvider<U: Updater> {
     /// Runs the updater, then the command it returned, if any.
     @discardableResult
     private func start(_ action: U.Action) -> RunningCommand? {
-        let command = updater.update(&state, with: action)
+        let command = DependencyValues.$current.withValue(dependencies) {
+            updater.update(&state, with: action)
+        }
 
         switch command.work {
         case .none:
@@ -138,8 +160,11 @@ public final class ViewStateProvider<U: Updater> {
                 if let onCommandAction { onCommandAction(action) } else { self.trigger(action) }
             }
             // Runs on the main actor, so it cannot start before it is stored below.
+            let dependencies = dependencies
             let task = Task { [weak self] in
-                await operation(trigger)
+                await DependencyValues.$current.withValue(dependencies) {
+                    await operation(trigger)
+                }
                 self?.runningCommands[runID] = nil
             }
             let running = RunningCommand(
@@ -181,8 +206,17 @@ extension ViewStateProvider where U.State: DefaultInitializable {
     /// ViewStateProvider(of: NumberLoader(fetchNumber: api.fetchNumber))
     /// ViewStateProvider(of: Quiz()) { navigationAction in … }
     /// ```
-    public convenience init(of updater: U, onNavigation: ((U.NavigationAction) -> Void)? = nil) {
-        self.init(of: updater, initialState: U.State(), onNavigation: onNavigation)
+    public convenience init(
+        of updater: U,
+        onNavigation: ((U.NavigationAction) -> Void)? = nil,
+        withDependencies changeDependencies: (inout DependencyValues) -> Void = { _ in }
+    ) {
+        self.init(
+            of: updater,
+            initialState: U.State(),
+            onNavigation: onNavigation,
+            withDependencies: changeDependencies
+        )
     }
 }
 

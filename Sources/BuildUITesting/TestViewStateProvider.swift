@@ -41,8 +41,36 @@ public final class TestViewStateProvider<U: Updater> where U.State: Equatable {
         provider.state
     }
 
-    public init(of updater: U, initialState: U.State) {
-        provider = ViewStateProvider(of: updater, initialState: initialState)
+    /// Creates a test provider.
+    ///
+    /// - Parameter withDependencies: Replaces the dependencies the updater uses. Every dependency
+    ///   used without being replaced here fails the test, so a test never quietly reaches a live
+    ///   service:
+    ///
+    ///   ```swift
+    ///   TestViewStateProvider(of: Quiz()) {
+    ///       $0[QuizClient.self] = QuizClient(save: { _ in 7 })
+    ///   }
+    ///   ```
+    public init(
+        of updater: U,
+        initialState: U.State,
+        sourceLocation: SourceLocation = #_sourceLocation,
+        withDependencies changeDependencies: (inout DependencyValues) -> Void = { _ in }
+    ) {
+        let updaterName = String(describing: U.self)
+        // Points at the line that created this test provider, where the replacement belongs.
+        var dependencies = DependencyValues.testing { dependency in
+            Issue.record(
+                """
+                \(updaterName) used \(dependency), which the test did not replace. Replace it:
+                  TestViewStateProvider(of: …) { $0[\(dependency).self] = … }
+                """,
+                sourceLocation: sourceLocation
+            )
+        }
+        changeDependencies(&dependencies)
+        provider = ViewStateProvider(of: updater, initialState: initialState, dependencies: dependencies)
         provider.onCommandAction = { [weak self] action in
             self?.receivedActions.append(action)
         }
@@ -181,7 +209,16 @@ public final class TestViewStateProvider<U: Updater> where U.State: Equatable {
 
 extension TestViewStateProvider where U.State: DefaultInitializable {
     /// Creates a test provider that starts from an empty `State()`.
-    public convenience init(of updater: U) {
-        self.init(of: updater, initialState: U.State())
+    public convenience init(
+        of updater: U,
+        sourceLocation: SourceLocation = #_sourceLocation,
+        withDependencies changeDependencies: (inout DependencyValues) -> Void = { _ in }
+    ) {
+        self.init(
+            of: updater,
+            initialState: U.State(),
+            sourceLocation: sourceLocation,
+            withDependencies: changeDependencies
+        )
     }
 }
