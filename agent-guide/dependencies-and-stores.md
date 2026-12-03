@@ -89,8 +89,9 @@ nonisolated enum NoteEvent: Equatable, Sendable {
 - Inside `update(_:with:)`, synchronous store calls are fine (`store.notes.value`,
   `store.draft.update { … }`); async ones go in a command.
 - Never read or update the same `Shared` inside its own `update { }` closure: it crashes.
-- A store that throws must not report cancellation as a failure:
-  `catch is CancellationError { return }` before the general `catch`.
+- A store that throws passes errors up, cancellation included. A store that reports failures
+  itself, as an event or a status, must not report cancellation as one: put
+  `catch let error as CancellationError { throw error }` before the general `catch`.
 
 ## A scoped store for one flow
 

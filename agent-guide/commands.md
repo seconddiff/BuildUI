@@ -34,8 +34,11 @@ is gone: put the result in a store if other screens need it.
 case .appeared:
     state.isLoading = true
     return .run { [api] trigger in
-        do { await trigger(.loaded(try await api.fetchNotes())) }
-        catch { await trigger(.loadFailed("Could not load.")) }
+        do {
+            await trigger(.loaded(try await api.fetchNotes()))
+        } catch {
+            await trigger(.loadFailed("Could not load."))
+        }
     }
 
 // Search as you type, debounced: each keystroke replaces the previous search.
@@ -60,12 +63,17 @@ case .appeared:
 case .quitTapped:
     return .merge(.cancel(id: "timer"), .navigate(to: .previousScreen))
 
-// Fire and forget: the work matters, its result does not come back to this screen.
+// Fire and forget: the work matters, its result does not come back to this screen. It goes on
+// when the user leaves, like a save.
 case .syncTapped:
     let notes = state.notes
     return .run { [syncStore] _ in await syncStore.sync(notes) }
         .cancellable(id: "sync", cancelInFlight: true)
+        .keepsRunningAfterClose()
 ```
+
+A `do`/`catch` in a command needs no `catch is CancellationError`: once a command is cancelled,
+`trigger` does nothing, so a cancelled load never shows "Could not load".
 
 Commands that run at the same time (a `.listen` and a `.run`, or the parts of a `.merge`) send
 their actions in whatever order they finish. Never write code or tests that depend on that order.
@@ -78,4 +86,12 @@ A screen that must listen and load when it appears does both from the view, as t
     model.trigger(.refreshRequested)    // starts the load
 }
 .refreshable { await model.triggerAndWait(.refreshRequested) }
+```
+
+Listening that should stop while another screen covers this one, such as location updates, starts
+from `.task` instead. SwiftUI cancels the task when a pushed screen covers this one, which cancels
+the command, and starts it again when the screen comes back:
+
+```swift
+.task { await model.triggerAndWait(.becameVisible) }   // returns .listen(…).cancellable(…)
 ```

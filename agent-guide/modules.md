@@ -72,7 +72,8 @@ public struct GearFeature: Feature {
 }
 
 extension GearClient: @retroactive DependencyKey {   // the live value: data-layer.md
-    public static let liveValue = GearClient(gearCount: { _ in /* call the server */ 3 })
+    // A real app calls the server here.
+    public static let liveValue = GearClient(gearCount: { _ in 3 })
 }
 
 #Preview {

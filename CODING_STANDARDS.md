@@ -294,7 +294,8 @@ concurrency, tests. Follow it for every Swift file you create or change.
   ```
 
 - **Cancellation is not failure.** Where cancelling is normal, such as a newer sync replacing an
-  older one, catch it first: `catch is CancellationError { return }`.
+  older one, catch it first: `catch is CancellationError { return }`. Commands need no such
+  `catch`: once a command is cancelled, `trigger` does nothing.
 - **`fatalError(…)` only for programmer errors** that must never happen in a correct app, and
   always with a message saying what is wrong and how to fix it.
 
@@ -303,8 +304,9 @@ concurrency, tests. Follow it for every Swift file you create or change.
 ## 13. Concurrency
 
 - **Swift 6 language mode, strict concurrency.** Apps are main-actor by default, as new Xcode 26
-  projects are; libraries and packages use the same settings
-  ([agent-guide/modules.md](agent-guide/modules.md#layout)).
+  projects are; the app's own packages use the same settings
+  ([agent-guide/modules.md](agent-guide/modules.md#layout)). A library others use, such as
+  BuildUI, keeps Swift's default isolation, so it works in any app.
 - **Data that crosses actors is `Sendable`**: models, dependency clients, events.
 - **No `DispatchQueue` and no completion handlers** in new code: `async`/`await`.
 - **No `Task { }` to fire off work from views or updaters.** Async work is a `Command`, so it is

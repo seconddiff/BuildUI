@@ -43,18 +43,28 @@ public final class ViewModel<U: Updater> {
     /// Handles the updater's `.navigate(to:)` commands. Usually set by a router.
     @ObservationIgnored package var onNavigation: ((U.NavigationAction) -> Void)?
 
-    /// When set, actions triggered by commands go here instead of to the updater.
-    /// Used by `TestViewModel`, which checks each one before running it.
-    @ObservationIgnored package var onCommandAction: ((U.Action) -> Void)?
+    /// When set, actions triggered by commands go here instead of to the updater, with the run
+    /// they came from and its command's ID. Used by `TestViewModel`, which checks each one before
+    /// running it.
+    @ObservationIgnored package var onCommandAction: (
+        (U.Action, _ runID: Int, _ id: AnyHashable?) -> Void
+    )?
+
+    /// Called whenever `.cancel(id:)` or `cancelInFlight` cancels the runs with `id`, numbered up
+    /// to `lastRunID`, whether they are still running or not. Used by `TestViewModel`.
+    @ObservationIgnored package var onCancel: ((_ id: AnyHashable, _ lastRunID: Int) -> Void)?
 
     /// The commands that are running, by a number unique to each run.
     @ObservationIgnored private var runningCommands: [Int: RunningCommand] = [:]
     @ObservationIgnored private var nextRunID = 0
 
+    /// A command's run. It stays here until its task ends, even once cancelled, so `finish()`
+    /// in tests waits for cancelled work that is still winding down.
     private struct RunningCommand {
         let task: Task<Void, Never>
         let id: AnyHashable?
         let keepsRunningAfterClose: Bool
+        var isCancelled = false
     }
 
     /// Creates a view model that runs `updater`, starting from `initialState`.
@@ -112,7 +122,8 @@ public final class ViewModel<U: Updater> {
     ///
     /// Use it from async code: `.task`, `.refreshable` and tests. If the caller is cancelled
     /// (the view disappears, the user cancels a refresh), the command is cancelled too, unless it
-    /// is marked `keepsRunningAfterClose()`.
+    /// is marked `keepsRunningAfterClose()`. A command marked so still makes the caller wait until
+    /// it finishes, even once the caller is cancelled.
     ///
     /// ```swift
     /// .refreshable { await model.triggerAndWait(.refresh) }
@@ -176,9 +187,14 @@ public final class ViewModel<U: Updater> {
             nextRunID += 1
             let runID = nextRunID
             // Weak, so a long-running command does not keep a closed screen's view model alive.
+            let id = command.id
             let trigger = Trigger<U.Action> { [weak self] action in
                 guard let self else { return }
-                if let onCommandAction { onCommandAction(action) } else { self.trigger(action) }
+                if let onCommandAction {
+                    onCommandAction(action, runID, id)
+                } else {
+                    self.trigger(action)
+                }
             }
             // Runs on the main actor, so it cannot start before it is stored below.
             let dependencies = dependencies
@@ -199,13 +215,19 @@ public final class ViewModel<U: Updater> {
     }
 
     private func cancelCommands(withID id: AnyHashable) {
-        for (runID, command) in runningCommands where command.id == id {
-            command.task.cancel()
-            runningCommands[runID] = nil
+        for (runID, command) in runningCommands where command.id == id && !command.isCancelled {
+            cancel(runID)
         }
+        onCancel?(id, nextRunID)
     }
 
-    /// How many commands are still running. Used by `TestViewModel`.
+    private func cancel(_ runID: Int) {
+        runningCommands[runID]?.task.cancel()
+        runningCommands[runID]?.isCancelled = true
+    }
+
+    /// How many commands are still running, cancelled ones that have not ended yet included. Used
+    /// by `TestViewModel`.
     package var runningCommandCount: Int {
         runningCommands.count
     }
@@ -214,8 +236,7 @@ public final class ViewModel<U: Updater> {
     /// `keepsRunningAfterClose()`. Used by `TestViewModel.close()`.
     package func cancelCommandsForClose() {
         for (runID, command) in runningCommands where !command.keepsRunningAfterClose {
-            command.task.cancel()
-            runningCommands[runID] = nil
+            cancel(runID)
         }
     }
 

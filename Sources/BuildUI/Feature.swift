@@ -71,6 +71,7 @@ public protocol Feature {
     /// feature never leads anywhere else.
     associatedtype Exit = Never
 
+    /// The view `view(for:router:)` builds. Inferred: never declare it.
     associatedtype Content: View
 
     /// The screen for `route`. Create each screen's view model here, so it gets the router's

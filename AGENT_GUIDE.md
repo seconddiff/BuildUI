@@ -8,14 +8,14 @@ Follow the guide exactly: the rules exist because breaking them causes bugs that
 only show up at runtime. When this guide and your habits from other architectures (MVVM, TCA,
 Redux) disagree, this guide wins.
 
-- **Version:** BuildUI 0.3.0. Requires iOS 17 / macOS 14 and Xcode 26 (Swift 6.2).
+- **Version:** BuildUI 0.3.1. Requires iOS 17 / macOS 14 and Xcode 26 (Swift 6.2).
 - **Products:** `BuildUI` (app target), `BuildUITesting` (test targets only).
 - **A complete, tested example app:** https://github.com/seconddiff/BuildUIExample
 - **Code style:** every Swift file also follows [CODING_STANDARDS.md](CODING_STANDARDS.md): naming,
   formatting, optionals, errors, concurrency, tests. This guide wins where the two seem to disagree.
 
 ```swift
-.package(url: "https://github.com/seconddiff/BuildUI", from: "0.3.0")
+.package(url: "https://github.com/seconddiff/BuildUI", from: "0.3.1")
 ```
 
 ## Read for your task
@@ -77,7 +77,9 @@ View ──trigger(action)──▶ ViewModel ──▶ Updater.update(&state, a
    `case results(quizID: Int)`, `case previousScreen`. Never `case close` or `case didSave`.
 7. **Give every dependency both `liveValue` and `testValue`.** Add `previewValue` for sample data.
 8. **Start long-lived listening with `.listen(to:onEach:)` plus
-   `.cancellable(id:, cancelInFlight: true)`, from an action the view sends in `.onLoad`.**
+   `.cancellable(id:, cancelInFlight: true)`, from an action the view sends in `.onLoad`.** Only
+   listening that must pause while another screen covers this one starts from `.task` instead
+   ([commands](agent-guide/commands.md)).
 9. **Create a screen's view model where the router builds it**: in `RouterStack`'s `root` or
    `destination` closure. Only those get scoped dependencies.
 10. **In apps whose code is on the main actor by default (every new Xcode 26 app), mark plain data
@@ -203,7 +205,8 @@ Check every item:
 - [ ] Every view holds its view model as `@State var model: ViewModelOf<…>`.
 - [ ] No state changes outside `update`; no `await` or `Task` in `update`.
 - [ ] Every `.run` captures its dependencies and uses copies of state.
-- [ ] Every listening command is `.listen` + `.cancellable(id:, cancelInFlight: true)`, started from `.onLoad`.
+- [ ] Every listening command is `.listen` + `.cancellable(id:, cancelInFlight: true)`, started from
+      `.onLoad` (or `.task`, to pause while covered).
 - [ ] Every `NavigationAction` case is a destination; screens never touch the router.
 - [ ] `AppView` maps every `NavigationAction` to a router call, using `destination`'s `router`.
 - [ ] Every dependency has `liveValue` and `testValue`; types it is built from are `nonisolated`.

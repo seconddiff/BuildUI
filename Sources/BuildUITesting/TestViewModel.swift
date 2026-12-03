@@ -34,7 +34,17 @@ import Testing
 @MainActor
 public final class TestViewModel<U: Updater> where U.State: Equatable {
     private let model: ViewModel<U>
-    private var receivedActions: [U.Action] = []
+    /// Actions commands triggered, waiting to be received, with the run and command ID each came
+    /// from.
+    private var receivedActions: [QueuedAction] = []
+    /// The cancels a received action caused: the runs with `id`, up to `lastRunID`.
+    private var cancels: [(id: AnyHashable, lastRunID: Int)] = []
+
+    private struct QueuedAction {
+        let action: U.Action
+        let runID: Int
+        let id: AnyHashable?
+    }
     private var navigationActions: [U.NavigationAction] = []
     private var isClosed = false
 
@@ -76,9 +86,12 @@ public final class TestViewModel<U: Updater> where U.State: Equatable {
         }
         changeDependencies(&dependencies)
         model = ViewModel(of: updater, initialState: initialState, dependencies: dependencies)
-        model.onCommandAction = { [weak self] action in
+        model.onCommandAction = { [weak self] action, runID, id in
             guard let self, !self.isClosed else { return }   // a closed screen hears nothing
-            self.receivedActions.append(action)
+            self.receivedActions.append(QueuedAction(action: action, runID: runID, id: id))
+        }
+        model.onCancel = { [weak self] id, lastRunID in
+            self?.cancels.append((id, lastRunID))
         }
         model.onNavigation = { [weak self] navigationAction in
             guard let self, !self.isClosed else { return }
@@ -118,7 +131,7 @@ public final class TestViewModel<U: Updater> where U.State: Equatable {
             )
             return
         }
-        let action = receivedActions.removeFirst()
+        let action = receivedActions.removeFirst().action
         guard action == expectedAction else {
             Issue.record(
                 "Expected to receive \(expectedAction), but received \(action).",
@@ -126,7 +139,13 @@ public final class TestViewModel<U: Updater> where U.State: Equatable {
             )
             return
         }
+        cancels = []
         run(action, expectedChange, sourceLocation)
+        // In the app, this action ran as soon as it was sent, so a command it cancelled sent
+        // nothing after it: drop what such a command queued while this action waited.
+        receivedActions.removeAll { queued in
+            cancels.contains { $0.id == queued.id && queued.runID <= $0.lastRunID }
+        }
         await Task.yield()
     }
 
@@ -192,8 +211,9 @@ public final class TestViewModel<U: Updater> where U.State: Equatable {
             model.cancelAllCommands()
         }
         if !receivedActions.isEmpty {
+            let actions = receivedActions.map(\.action)
             Issue.record(
-                "Commands triggered actions that were never received: \(receivedActions)",
+                "Commands triggered actions that were never received: \(actions)",
                 sourceLocation: sourceLocation
             )
         }

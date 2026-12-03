@@ -18,6 +18,7 @@ struct Search: Updater {
         switch action {
         case .queryChanged(let query):
             return .run { trigger in
+                // The search: slow enough for the next keystroke to replace it.
                 try? await Task.sleep(for: .milliseconds(50))
                 await trigger(.resultsLoaded(query))
             }

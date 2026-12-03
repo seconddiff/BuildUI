@@ -89,6 +89,8 @@ struct EdgeCaseTests {
         let model = ViewModel(of: LongWork(report: { report.yield($0) }))
 
         let caller = Task { await model.triggerAndWait(.startTapped) }
+        // Lets the caller start the command, so this cancels running work. If it has not started
+        // yet, it starts already cancelled and the test still holds.
         try? await Task.sleep(for: .milliseconds(20))
         caller.cancel()
 
@@ -148,16 +150,12 @@ struct EdgeCaseTests {
             async let b: Void = { for await _ in events.values() {} }()
             _ = await (a, b)
         }
-        for _ in 0..<200 where shared.listenerCount + events.listenerCount < 2 {
-            try? await Task.sleep(for: .milliseconds(1))
-        }
+        await waitUntil { shared.listenerCount + events.listenerCount == 2 }
         #expect(shared.listenerCount == 1)
         #expect(events.listenerCount == 1)
 
         listening.cancel()
-        for _ in 0..<200 where shared.listenerCount + events.listenerCount > 0 {
-            try? await Task.sleep(for: .milliseconds(1))
-        }
+        await waitUntil { shared.listenerCount + events.listenerCount == 0 }
         #expect(shared.listenerCount == 0)
         #expect(events.listenerCount == 0)
     }

@@ -131,9 +131,7 @@ struct BroadcastTests {
         banner.trigger(.appeared)
         store.events.send(.started)   // no waiting in between: must not be lost
 
-        for _ in 0..<100 where !banner.isSyncing {
-            try? await Task.sleep(for: .milliseconds(1))
-        }
+        await waitUntil { banner.isSyncing }
         #expect(banner.isSyncing)
     }
 }

@@ -11,6 +11,7 @@ protocol Updater {                              // @MainActor
     associatedtype NavigationAction = Never
     func update(_ state: inout State, with action: Action) -> Command<Self>
 }
+protocol DefaultInitializable { init() }      // State that can start empty
 typealias DefaultStateEquatable = Equatable & DefaultInitializable   // State with init()
 
 // Command<U>
@@ -25,7 +26,7 @@ static func cancel(id: some Hashable) -> Self
 static func navigate(to navigationAction: U.NavigationAction) -> Self
 func cancellable(id: some Hashable, cancelInFlight: Bool = false) -> Self
 func keepsRunningAfterClose() -> Self
-// Trigger<Action>: await trigger(.action)
+// Trigger<Action>: await trigger(.action)  (callAsFunction; does nothing once cancelled)
 
 // ViewModel<U> (typealias ViewModelOf<U>)
 init(
@@ -54,6 +55,11 @@ func present(
     withDependencies: (inout DependencyValues) -> Void = { _ in }
 )
 func dismiss(); func back()
+var presented: Presentation?                    // read-only: what is presented now
+enum PresentationStyle { case sheet, fullScreenCover }
+struct Presentation: Identifiable {             // the presented route, and its own router
+    let route: Route; let style: PresentationStyle; let router: Router<Route>
+}
 // RouterStack(router) { root } destination: { route, router in … }
 
 // Dependencies
@@ -65,21 +71,28 @@ protocol DependencyKey: DependencyInterface {   // the usual dependency: all thr
     static var liveValue: Self { get }
 }
 @Dependency(Client.self) var client
-// DependencyValues: $0[Client.self] = value
+// DependencyValues: $0[Client.self] = value; DependencyValues() is empty
 
 // Stores
-final class Shared<Value: Sendable> { init(_:); var value: Value; func update(_:); func values() -> AsyncStream<Value> }
+final class Shared<Value: Sendable> {
+    init(_ value: Value)
+    var value: Value                                         // read-only
+    func update(_ change: (inout Value) -> Void)             // never touch this Shared inside
+    func values() -> AsyncStream<Value>                      // the value now, then every change
+}
 final class Broadcast<Event: Sendable> { init(); func send(_:); func values() -> AsyncStream<Event> }
 
 // Modules
 protocol Feature {                              // @MainActor
-    associatedtype Route                        // make it Hashable, Sendable
+    associatedtype Route                        // make it Hashable, to embed it in the app's routes
     associatedtype Exit = Never
-    func view(for route: Route, router: FeatureRouter<Route, Exit>) -> some View
+    associatedtype Content: View
+    @ViewBuilder func view(for route: Route, router: FeatureRouter<Route, Exit>) -> Content
 }
 // FeatureRouter<Route, Exit>
 func push(_:); func pop(); func dismiss(); func back(); func exit(_ exit: Exit)
 func present(_ route: Route, as style: PresentationStyle = .sheet, withDependencies: … = { _ in })
+enum PresentationStyle { case sheet, fullScreenCover }
 // Router
 func scope<R, Exit>(_ embed: (R) -> Route, onExit: (Exit) -> Void) -> FeatureRouter<R, Exit>
 func scope<R>(_ embed: (R) -> Route) -> FeatureRouter<R, Never>

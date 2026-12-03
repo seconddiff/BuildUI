@@ -62,7 +62,7 @@ as long as the screen is shown. With `let`, a screen loses its state when the us
 Add the package in Xcode (File › Add Package Dependencies…) or in `Package.swift`:
 
 ```swift
-.package(url: "https://github.com/seconddiff/BuildUI", from: "0.3.0")
+.package(url: "https://github.com/seconddiff/BuildUI", from: "0.3.1")
 ```
 
 Add `BuildUI` to your app target and `BuildUITesting` to your test target. It needs iOS 17 or
@@ -244,6 +244,11 @@ changes. A store is a dependency, so it is injected, replaced in tests, and neve
 ```swift
 final class QuizStore: DependencyKey {
     let quizzes = Shared<[QuizItem]>([])
+    private let api: QuizAPI   // the server's quizzes, with `live` and `test` values
+
+    init(api: QuizAPI) {
+        self.api = api
+    }
 
     func add(title: String) async -> QuizItem {
         let quiz = QuizItem(id: await api.save(title), title: title)
@@ -257,8 +262,9 @@ final class QuizStore: DependencyKey {
 ```
 
 In an app whose code is on the main actor by default, as new Xcode 26 apps are, mark the types a
-`liveValue` is built from `nonisolated`, such as `nonisolated struct QuizAPI`. Dependencies are
-created off the main actor.
+`liveValue` is built from `nonisolated`, such as `nonisolated struct QuizAPI`. `liveValue` and
+`testValue` are not tied to the main actor, so they cannot be built from a type that is: the
+compiler says "main actor-isolated default value in a nonisolated context".
 
 A screen listens with a subscription; another just calls the store:
 
@@ -358,7 +364,8 @@ A large app can be split into modules, one per feature, so features build and ru
 and cannot reach into each other. Each feature has two modules:
 
 - **Contracts**, such as `Gear`: what other modules may know about the feature. Its routes, and
-  any dependency other features use. It imports BuildUI at most: only routes and exits, nothing.
+  any dependency other features use. It imports nothing, or BuildUI when it declares a
+  `DependencyInterface`.
 - **Implementation**, such as `GearImplementation`: its screens, stores and live values. Only the
   app imports it.
 
@@ -511,7 +518,7 @@ let package = Package(
     platforms: [.iOS(.v17)],
     products: [.library(name: "GearImplementation", targets: ["GearImplementation"])],
     dependencies: [
-        .package(url: "https://github.com/seconddiff/BuildUI", from: "0.3.0"),
+        .package(url: "https://github.com/seconddiff/BuildUI", from: "0.3.1"),
         .package(path: "../Gear"),
     ],
     targets: [
@@ -611,6 +618,6 @@ A failing step points at its line in the test:
 
 ```
 State after saved(quizID: 7) is not what the test expected.
-  Expected: State(isSaving: true)
-    Actual: State(isSaving: false)
+  Expected: State(answer: 0, isSaving: true)
+    Actual: State(answer: 0, isSaving: false)
 ```

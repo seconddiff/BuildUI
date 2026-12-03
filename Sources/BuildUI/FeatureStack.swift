@@ -31,6 +31,8 @@ public struct FeatureStack<F: Feature>: View where F.Route: Hashable {
     private let root: F.Route
     private let onExit: (F.Exit) -> Void
 
+    /// Runs `feature` from `root`, in a navigation stack of its own.
+    ///
     /// - Parameters:
     ///   - feature: The feature to run.
     ///   - root: The route of the first screen.

@@ -42,13 +42,13 @@ public final class Broadcast<Event: Sendable>: Sendable {
         var nextListenerID = 0
     }
 
-    private let storage = OSAllocatedUnfairLock(uncheckedState: Storage())
+    private let storage = OSAllocatedUnfairLock(initialState: Storage())
 
     public init() {}
 
     /// How many listeners are registered. Used by tests to check stopped listeners are removed.
     package var listenerCount: Int {
-        storage.withLockUnchecked { $0.listeners.count }
+        storage.withLock { $0.listeners.count }
     }
 
     /// Sends `event` to everyone listening now.
@@ -56,7 +56,7 @@ public final class Broadcast<Event: Sendable>: Sendable {
     /// Listeners are told while the lock is held, so they always get events in the order they
     /// were sent, even when several threads send at once.
     public func send(_ event: Event) {
-        storage.withLockUnchecked { storage in
+        storage.withLock { storage in
             for (id, listener) in storage.listeners {
                 if case .terminated = listener.yield(event) {
                     storage.listeners[id] = nil
@@ -71,16 +71,16 @@ public final class Broadcast<Event: Sendable>: Sendable {
     /// listener stops listening, such as when the command looping over it is cancelled.
     public func values() -> AsyncStream<Event> {
         let (stream, continuation) = AsyncStream.makeStream(of: Event.self)   // keeps every event
-        let id = storage.withLockUnchecked { storage in
+        let id = storage.withLock { storage in
             defer { storage.nextListenerID += 1 }
             return storage.nextListenerID
         }
         // Set before the listener is registered: if the stream has already ended, this runs at
         // once, and it takes the lock itself, so it must not run while the lock is held.
         continuation.onTermination = { [weak self] _ in
-            self?.storage.withLockUnchecked { _ = $0.listeners.removeValue(forKey: id) }
+            self?.storage.withLock { _ = $0.listeners.removeValue(forKey: id) }
         }
-        storage.withLockUnchecked { $0.listeners[id] = continuation }
+        storage.withLock { $0.listeners[id] = continuation }
         return stream
     }
 }

@@ -90,9 +90,7 @@ struct ScopedStoreTests {
         limitsStep.trigger(.appeared)
         nameStep.trigger(.nameChanged("Trail shoes"))
 
-        for _ in 0..<100 where limitsStep.title != "Limits for Trail shoes" {
-            try? await Task.sleep(for: .milliseconds(1))
-        }
+        await waitUntil { limitsStep.title == "Limits for Trail shoes" }
         #expect(limitsStep.title == "Limits for Trail shoes")
     }
 

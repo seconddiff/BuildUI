@@ -158,9 +158,7 @@ struct StoreTests {
         await editor.triggerAndWait(.saveTapped)
 
         // The list hears about it through the store, a moment later.
-        for _ in 0..<100 where list.titles.isEmpty {
-            try? await Task.sleep(for: .milliseconds(1))
-        }
+        await waitUntil { !list.titles.isEmpty }
         #expect(list.titles == ["Capitals"])
     }
 

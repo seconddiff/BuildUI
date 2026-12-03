@@ -33,17 +33,17 @@ public final class Shared<Value: Sendable>: Sendable {
     private let storage: OSAllocatedUnfairLock<Storage>
 
     public init(_ value: Value) {
-        storage = OSAllocatedUnfairLock(uncheckedState: Storage(value: value))
+        storage = OSAllocatedUnfairLock(initialState: Storage(value: value))
     }
 
     /// How many listeners are registered. Used by tests to check stopped listeners are removed.
     package var listenerCount: Int {
-        storage.withLockUnchecked { $0.listeners.count }
+        storage.withLock { $0.listeners.count }
     }
 
     /// The value now.
     public var value: Value {
-        storage.withLockUnchecked { $0.value }
+        storage.withLock { $0.value }
     }
 
     /// Changes the value, then tells every listener.
@@ -54,6 +54,8 @@ public final class Shared<Value: Sendable>: Sendable {
     /// - Important: `change` must only change the value it is given. Reading or updating this
     ///   same `Shared` inside it crashes the app.
     public func update(_ change: (inout Value) -> Void) {
+        // Unchecked because `change` is not `@Sendable`. Safe: it runs right here, on this thread,
+        // before `withLockUnchecked` returns, and the lock is held the whole time.
         storage.withLockUnchecked { storage in
             change(&storage.value)
             for (id, listener) in storage.listeners {
@@ -75,16 +77,16 @@ public final class Shared<Value: Sendable>: Sendable {
             of: Value.self,
             bufferingPolicy: .bufferingNewest(1)   // a slow listener only needs the latest value
         )
-        let id = storage.withLockUnchecked { storage in
+        let id = storage.withLock { storage in
             defer { storage.nextListenerID += 1 }
             return storage.nextListenerID
         }
         // Set before the listener is registered: if the stream has already ended, this runs at
         // once, and it takes the lock itself, so it must not run while the lock is held.
         continuation.onTermination = { [weak self] _ in
-            self?.storage.withLockUnchecked { _ = $0.listeners.removeValue(forKey: id) }
+            self?.storage.withLock { _ = $0.listeners.removeValue(forKey: id) }
         }
-        storage.withLockUnchecked { storage in
+        storage.withLock { storage in
             storage.listeners[id] = continuation
             continuation.yield(storage.value)
         }
