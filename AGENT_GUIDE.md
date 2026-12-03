@@ -214,6 +214,7 @@ Check every item:
 - [ ] DTOs stay in the data layer; API clients never call stores; models hold no formatting.
 - [ ] Saves and uploads use `.keepsRunningAfterClose()`, and the screen cannot be left mid-save.
 - [ ] Every updater has `TestViewModel` tests that end with `finish()` (after `close()` when it listens).
-- [ ] With modules: no module imports another feature's implementation; routes carry only IDs.
+- [ ] With modules: no module imports another feature's implementation; routes carry only IDs
+      and small display values, never models or dependencies.
 - [ ] The code follows CODING_STANDARDS.md, including its own checklist.
 - [ ] The app builds with no warnings and the tests pass.
