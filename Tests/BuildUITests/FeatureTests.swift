@@ -164,6 +164,19 @@ struct FeatureTests {
         #expect(root.presented == nil)
     }
 
+    @Test func popToRootEmptiesTheStackTheFeatureIsIn() throws {
+        let root = Router<HostRoute>(path: [.signIn, .shop(.products), .shop(.product(id: 1))])
+        root.scope(HostRoute.shop).popToRoot()
+        #expect(root.path.isEmpty)
+
+        root.scope(HostRoute.shop).present(.checkout)
+        let sheet = try #require(root.presented).router
+        sheet.scope(HostRoute.shop).push(.product(id: 2))
+        sheet.scope(HostRoute.shop).popToRoot()
+        #expect(sheet.path.isEmpty)
+        #expect(root.presented != nil)   // the sheet stays: only its stack is emptied
+    }
+
     @Test func aHostShowsFeaturesInItsRouterStack() {
         let router = Router<HostRoute>()
         let stack = RouterStack(router) {

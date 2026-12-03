@@ -62,7 +62,7 @@ as long as the screen is shown. With `let`, a screen loses its state when the us
 Add the package in Xcode (File › Add Package Dependencies…) or in `Package.swift`:
 
 ```swift
-.package(url: "https://github.com/seconddiff/BuildUI", from: "0.3.1")
+.package(url: "https://github.com/seconddiff/BuildUI", from: "0.3.2")
 ```
 
 Add `BuildUI` to your app target and `BuildUITesting` to your test target. It needs iOS 17 or
@@ -518,7 +518,7 @@ let package = Package(
     platforms: [.iOS(.v17)],
     products: [.library(name: "GearImplementation", targets: ["GearImplementation"])],
     dependencies: [
-        .package(url: "https://github.com/seconddiff/BuildUI", from: "0.3.1"),
+        .package(url: "https://github.com/seconddiff/BuildUI", from: "0.3.2"),
         .package(path: "../Gear"),
     ],
     targets: [

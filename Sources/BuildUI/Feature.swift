@@ -89,6 +89,7 @@ public struct FeatureRouter<Route, Exit> {
     private let pushRoute: (Route) -> Void
     private let presentRoute: (Route, PresentationStyle, (inout DependencyValues) -> Void) -> Void
     private let popScreen: () -> Void
+    private let popAll: () -> Void
     private let dismissPresentation: () -> Void
     private let goBack: () -> Void
     private let leave: (Exit) -> Void
@@ -115,6 +116,7 @@ public struct FeatureRouter<Route, Exit> {
             router.present(embed(route), as: hostStyle, withDependencies: changeDependencies)
         }
         popScreen = { router.pop() }
+        popAll = { router.popToRoot() }
         dismissPresentation = { router.dismiss() }
         goBack = { router.back() }
         leave = onExit
@@ -137,6 +139,13 @@ public struct FeatureRouter<Route, Exit> {
     /// Goes back one screen.
     public func pop() {
         popScreen()
+    }
+
+    /// Goes back to the first screen of the navigation stack the feature is shown in: the sheet's
+    /// first screen inside a sheet, the app's first screen in the app's own stack. That screen
+    /// may belong to another feature.
+    public func popToRoot() {
+        popAll()
     }
 
     /// Closes the sheet or full-screen cover the current screen is in.

@@ -159,6 +159,15 @@ public struct DependencyValues: Sendable {
     private static let isRunningForPreviews =
         ProcessInfo.processInfo.environment["XCODE_RUNNING_FOR_PREVIEWS"] == "1"
 
+    /// Empty dependencies: every dependency has its live value, or its preview value in Xcode
+    /// Previews. Apps never need one. Tests use it to check a function that changes dependencies,
+    /// such as one a feature passes to `present(_:withDependencies:)`:
+    ///
+    /// ```swift
+    /// var dependencies = DependencyValues()
+    /// CreateQuizFeature.newDraft(&dependencies)
+    /// #expect(dependencies[QuizDraftStore.self] !== QuizDraftStore.liveValue)
+    /// ```
     public init() {
         self.init(context: Self.isRunningForPreviews ? .preview : .live)
     }

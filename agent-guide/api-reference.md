@@ -71,7 +71,8 @@ protocol DependencyKey: DependencyInterface {   // the usual dependency: all thr
     static var liveValue: Self { get }
 }
 @Dependency(Client.self) var client
-// DependencyValues: $0[Client.self] = value; DependencyValues() is empty
+// DependencyValues: $0[Client.self] = value
+// DependencyValues() is empty: tests use it to check a function that changes dependencies
 
 // Stores
 final class Shared<Value: Sendable> {
@@ -90,7 +91,7 @@ protocol Feature {                              // @MainActor
     @ViewBuilder func view(for route: Route, router: FeatureRouter<Route, Exit>) -> Content
 }
 // FeatureRouter<Route, Exit>
-func push(_:); func pop(); func dismiss(); func back(); func exit(_ exit: Exit)
+func push(_:); func pop(); func popToRoot(); func dismiss(); func back(); func exit(_ exit: Exit)
 func present(_ route: Route, as style: PresentationStyle = .sheet, withDependencies: … = { _ in })
 enum PresentationStyle { case sheet, fullScreenCover }
 // Router

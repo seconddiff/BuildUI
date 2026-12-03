@@ -8,14 +8,14 @@ Follow the guide exactly: the rules exist because breaking them causes bugs that
 only show up at runtime. When this guide and your habits from other architectures (MVVM, TCA,
 Redux) disagree, this guide wins.
 
-- **Version:** BuildUI 0.3.1. Requires iOS 17 / macOS 14 and Xcode 26 (Swift 6.2).
+- **Version:** BuildUI 0.3.2. Requires iOS 17 / macOS 14 and Xcode 26 (Swift 6.2).
 - **Products:** `BuildUI` (app target), `BuildUITesting` (test targets only).
 - **A complete, tested example app:** https://github.com/seconddiff/BuildUIExample
 - **Code style:** every Swift file also follows [CODING_STANDARDS.md](CODING_STANDARDS.md): naming,
   formatting, optionals, errors, concurrency, tests. This guide wins where the two seem to disagree.
 
 ```swift
-.package(url: "https://github.com/seconddiff/BuildUI", from: "0.3.1")
+.package(url: "https://github.com/seconddiff/BuildUI", from: "0.3.2")
 ```
 
 ## Read for your task

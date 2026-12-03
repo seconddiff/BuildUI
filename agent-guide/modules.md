@@ -87,6 +87,8 @@ extension GearClient: @retroactive DependencyKey {   // the live value: data-lay
 - A flow that needs a scoped store offers a public static function the app passes to `present`:
   `public static func newDraft(_ dependencies: inout DependencyValues) { dependencies[DraftStore.self] = DraftStore() }`.
 - `FeatureRouter` has no `path`: replace a screen with `router.pop(); router.push(.next)`.
+  `router.popToRoot()` goes back to the first screen of the stack the feature is in: inside a
+  sheet, the sheet's first screen.
 - Write `@retroactive DependencyKey` when the contracts are in another package, as in [Layout](#layout):
   without it Swift warns. Leave it out when both modules are in one package: there it is an error.
 
