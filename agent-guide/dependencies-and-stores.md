@@ -29,7 +29,9 @@ nonisolated struct NotesAPI: DependencyKey {
 
 - Read it in an updater: `@Dependency(NotesAPI.self) var api`.
 - `liveValue` runs in the app, `testValue` in tests, `previewValue` (defaults to `testValue`) in
-  Xcode Previews. Previews and tests never reach live services.
+  Xcode Previews. Previews and tests never reach live services, and release builds always use
+  `liveValue`: never put anything in `previewValue` that a shipped app must not do, but it would
+  not happen anyway.
 - Dependencies are `static let`: one instance shared by every screen. Per-screen data goes in
   `State`; per-screen resources (a player, a connection) are created by a dependency inside a
   cancellable command and stopped when it is cancelled.

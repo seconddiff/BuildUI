@@ -155,9 +155,16 @@ public struct DependencyValues: Sendable {
     private var overrides: [ObjectIdentifier: any Sendable] = [:]
     private let context: Context
 
-    /// Xcode sets this environment variable while it runs previews.
-    private static let isRunningForPreviews =
+    /// Xcode sets this environment variable while it runs previews, which always use debug
+    /// builds. Release builds never look at it: on macOS anyone can launch an app with it set, and
+    /// preview values must never replace live ones in a shipped app.
+    private static let isRunningForPreviews: Bool = {
+        #if DEBUG
         ProcessInfo.processInfo.environment["XCODE_RUNNING_FOR_PREVIEWS"] == "1"
+        #else
+        false
+        #endif
+    }()
 
     /// Empty dependencies: every dependency has its live value, or its preview value in Xcode
     /// Previews. Apps never need one. Tests use it to check a function that changes dependencies,

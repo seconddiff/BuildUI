@@ -19,7 +19,8 @@ import Observation
 /// ```
 ///
 /// Navigation is plain state, so it can be tested, restored, or set from a deep link:
-/// `Router(path: [.settings])`.
+/// `Router(path: [.settings])`. A deep link comes from outside the app: build routes only from
+/// values you have checked, and make every screen cope with an ID that does not exist.
 @MainActor
 @Observable
 public final class Router<Route: Hashable> {

@@ -62,6 +62,7 @@ import Foundation
 
 nonisolated enum ServerError: Error {
     case offline
+    case invalidRequest    // a path with `.` or `..` in it: refused, never sent
     case invalidResponse
     case status(Int)
 }
@@ -75,8 +76,13 @@ nonisolated struct Server: Sendable {
 
     static let production = Server(host: "api.example.com")
 
-    func get<Response: Decodable>(_ path: String) async throws -> Response {
-        try JSONDecoder().decode(Response.self, from: try await data(for: request(path, method: "GET")))
+    /// Gets `path`, with `query` sent as encoded query items, and decodes the JSON answer.
+    func get<Response: Decodable>(
+        _ path: String,
+        query: [String: String] = [:]
+    ) async throws -> Response {
+        let request = try request(path, method: "GET", query: query)
+        return try JSONDecoder().decode(Response.self, from: try await data(for: request))
     }
 
     func put(_ path: String, body: some Encodable) async throws {
@@ -86,13 +92,25 @@ nonisolated struct Server: Sendable {
         _ = try await data(for: request)
     }
 
-    private func request(_ path: String, method: String) throws -> URLRequest {
+    private func request(
+        _ path: String,
+        method: String,
+        query: [String: String] = [:]
+    ) throws -> URLRequest {
+        // `..` would reach another endpoint: `/users/../admin` is `/admin` to the server.
+        guard !path.split(separator: "/").contains(where: { $0 == "." || $0 == ".." }) else {
+            throw ServerError.invalidRequest
+        }
         var components = URLComponents()
         components.scheme = "https"
         components.host = host
         components.path = path
+        if !query.isEmpty {
+            components.queryItems = query.sorted { $0.key < $1.key }
+                .map { URLQueryItem(name: $0.key, value: $0.value) }
+        }
         guard let url = components.url else {
-            throw ServerError.invalidResponse
+            throw ServerError.invalidRequest
         }
         var request = URLRequest(url: url)
         request.httpMethod = method
@@ -120,6 +138,13 @@ nonisolated struct Server: Sendable {
 
 Credentials, headers every request needs, and the decoder's settings go here, once. A second
 backend is a second `Server`.
+
+- **Never put text the user typed in a path.** `"/users/\(name)"` with the name `me/delete` calls
+  `/users/me/delete`. Send it as a query item, `get("/users", query: ["name": name])`, or in the
+  body. IDs the server gave you are fine in a path.
+- **Never write a secret in the app**, such as an API key: anything in the app can be read out of
+  it. Get a token from the server when the user signs in, keep it in the Keychain, and add it to
+  each request here.
 
 ## DTOs and mappers
 

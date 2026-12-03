@@ -62,7 +62,7 @@ as long as the screen is shown. With `let`, a screen loses its state when the us
 Add the package in Xcode (File › Add Package Dependencies…) or in `Package.swift`:
 
 ```swift
-.package(url: "https://github.com/seconddiff/BuildUI", from: "0.3.2")
+.package(url: "https://github.com/seconddiff/BuildUI", from: "0.3.3")
 ```
 
 Add `BuildUI` to your app target and `BuildUITesting` to your test target. It needs iOS 17 or
@@ -145,7 +145,9 @@ struct AppView: View {
 | `back()` | Pops, or closes the sheet on its first screen. Map `previousScreen` to it, and a screen works the same pushed or presented. |
 
 - Views only know their own view model: `QuizView` never sees the router.
-- Navigation is plain state: `router.path` can be tested, saved, or set from a deep link with `Router(path: [...])`.
+- Navigation is plain state: `router.path` can be tested, saved, or set from a deep link with
+  `Router(path: [...])`. A deep link comes from outside the app: build routes only from values you
+  have checked, and make every screen cope with an ID that does not exist.
 - Screens that do not navigate leave `NavigationAction` out; `.navigate(to:)` then cannot be called.
 - Previews and tests leave `onNavigation` out, or pass a closure that records what was asked for.
 
@@ -518,7 +520,7 @@ let package = Package(
     platforms: [.iOS(.v17)],
     products: [.library(name: "GearImplementation", targets: ["GearImplementation"])],
     dependencies: [
-        .package(url: "https://github.com/seconddiff/BuildUI", from: "0.3.2"),
+        .package(url: "https://github.com/seconddiff/BuildUI", from: "0.3.3"),
         .package(path: "../Gear"),
     ],
     targets: [

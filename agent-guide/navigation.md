@@ -77,5 +77,9 @@ struct AppView: View {
 - Inside `destination`, always use the `router` parameter, not the root router: in a sheet it is
   the sheet's router, so pushes stay in the sheet and `back()` closes it.
 - Present one thing at a time: dismiss before presenting something else.
-- Hide the back button while a screen saves (`.navigationBarBackButtonHidden(model.isSaving)`), so
-  the user cannot leave before the result arrives.
+- While a screen saves, stop the user leaving before the result arrives: hide the back button,
+  `.navigationBarBackButtonHidden(model.isSaving)`, and in a sheet stop the swipe down too,
+  `.interactiveDismissDisabled(model.isSaving)`.
+- A deep link (`Router(path: […])` built from a URL) comes from outside the app: build routes only
+  from values you have checked, and make every screen cope with an ID that does not exist, as
+  going back when a quiz is not found.
